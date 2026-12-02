@@ -429,6 +429,7 @@ const smooth = (a,b,x) => { const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); 
 const lerp = (a,b,t) => a+(b-a)*t;
 const C = h => new THREE.Color(h);
 const isTouch = matchMedia("(pointer:coarse)").matches||/[?&]touch/.test(location.search);
+const HEAVEN=!/[?&]3dlook/.test(location.search);
 const PAPER = /[?&]paper/.test(location.search) || (!/[?&]3d/.test(location.search) && (()=>{ try{ return localStorage.getItem("sh_style")!=="3d"; }catch(e){ return true; } })());
 
 /* ===================== time & season ===================== */
@@ -642,8 +643,29 @@ const paperPass=new ShaderPass({uniforms:{tDiffuse:{value:null},time:{value:0}},
     vec2 q=vUv-.5; col*=1.-dot(q,q)*.35;
     gl_FragColor=vec4(col,c.a); }`});
 paperPass.enabled=PAPER; composer.addPass(paperPass); if(PAPER){ bloom.strength=.12; }
+// brush ink: render the scene once with a depth texture, then ink every silhouette with a stroke that swells and thins like a brush
+const INK2D={rt:new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType})}; INK2D.rt.depthTexture=new THREE.DepthTexture(4,4); INK2D.rt.depthTexture.type=THREE.UnsignedIntType;
+INK2D.mat=new THREE.ShaderMaterial({uniforms:{tC:{value:INK2D.rt.texture},tD:{value:INK2D.rt.depthTexture},cn:{value:.1},cf:{value:2000},px:{value:new THREE.Vector2(1,1)},uK:{value:1}},
+  vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }",
+  fragmentShader:`uniform sampler2D tC; uniform sampler2D tD; uniform float cn; uniform float cf; uniform vec2 px; uniform float uK; varying vec2 vUv;
+  float lz(vec2 uv){ float d=texture2D(tD,uv).x; return cn*cf/(cf-d*(cf-cn)); }
+  float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+  float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+  void main(){ vec4 c=texture2D(tC,vUv); float z=lz(vUv);
+    float w=(.7+1.5*vn(gl_FragCoord.xy*.035))*uK; vec2 o=px*w; float m=0.;
+    for(int i=0;i<8;i++){ float a=float(i)*.785; vec2 d=vec2(cos(a),sin(a))*o; float zn=lz(vUv+d); m=max(m,(zn-z)/z); }
+    float ink=smoothstep(.05,.12,m)*(1.-smoothstep(45.,240.,z));
+    ink*=.75+.25*vn(gl_FragCoord.xy*.2);                       /* dry-brush breakup */
+    c.rgb=mix(c.rgb,vec3(.075,.06,.085),ink*.92);
+    gl_FragColor=c; }`,depthTest:false,depthWrite:false});
+INK2D.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),INK2D.mat); INK2D.quad.frustumCulled=false; INK2D.cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+INK2D.pass={enabled:true,needsSwap:false,clear:false,renderToScreen:false,
+  setSize(w,h){ INK2D.rt.setSize(w,h); INK2D.mat.uniforms.px.value.set(1/w,1/h); INK2D.mat.uniforms.uK.value=Math.max(1,h/720); },
+  render(r,wb,rb){ const u=INK2D.mat.uniforms; u.cn.value=camera.near; u.cf.value=camera.far; r.setRenderTarget(INK2D.rt); r.clear(); r.render(scene,camera); r.setRenderTarget(this.renderToScreen?null:rb); r.render(INK2D.quad,INK2D.cam); },dispose(){}};
+if(HEAVEN) composer.passes[0]=INK2D.pass;
 
-const gm=new THREE.DataTexture(new Uint8Array([105,105,105,255,170,170,170,255,225,225,225,255,255,255,255,255]),4,1,THREE.RGBAFormat);
+// v73 "2D heaven": flat two-tone paint, brush-ink lines from depth, character animated on twos. ?3dlook brings back the old render.
+const gm=new THREE.DataTexture(new Uint8Array(HEAVEN?[150,150,150,255,150,150,150,255,255,255,255,255,255,255,255,255]:[105,105,105,255,170,170,170,255,225,225,225,255,255,255,255,255]),4,1,THREE.RGBAFormat);
 gm.minFilter=gm.magFilter=THREE.NearestFilter; gm.needsUpdate=true;
 const MAT={}; const toon=(c,o={})=>{ const k=c+JSON.stringify(Object.keys(o)); if(!Object.keys(o).length && MAT[k]) return MAT[k]; const m=new THREE.MeshToonMaterial({color:c,gradientMap:gm,...o}); if(!Object.keys(o).length) MAT[k]=m; return m; };
 /* ===================== PAPER SAMURAI: paper-cutout drawing helpers ===================== */
@@ -4236,7 +4258,7 @@ if(uSlv>.5){ vec3 q=position/uUs; float m=smoothstep(.3,.46,abs(q.x))*smoothstep
    float dm=smoothstep(.4,.66,a*.55+b*.45+low*.75-(1.-uDirt)*1.1)*uKD; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.2,.14)*(.7+b*.6),dm*.92);
    float up=normalize(vRestN).y; float sm=smoothstep(.45,.75,up*.85+a*.35+b*.15-(1.-uSnow)*1.15); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,1.),sm);
    diffuseColor.rgb*=1.-uWet*.32*(.65+a*.35)*(1.-sm); }`)
-      .replace("#include <opaque_fragment>",`{ vec3 vd=normalize(vViewPosition); float rim=pow(1.-max(dot(normalize(normal),vd),0.),3.); outgoingLight+=uRim*step(.42,rim)*(.3+uWet*.35); }
+      .replace("#include <opaque_fragment>",`{ vec3 vd=normalize(vViewPosition); float rim=pow(1.-max(dot(normalize(normal),vd),0.),3.); outgoingLight+=uRim*step(.42,rim)*(${HEAVEN?".0":".3"}+uWet*.35); }
 #include <opaque_fragment>`); };
   return m; }
 async function tsamInit(){ if(TSAM.loading||TSAM.ready) return; TSAM.loading=true;
@@ -4246,8 +4268,8 @@ async function tsamInit(){ if(TSAM.loading||TSAM.ready) return; TSAM.loading=tru
     TSAM.us=us;
     m.traverse(o=>{ if(o.isBone) TSAM.bones[o.name.replace("mixamorig","").replace(":","")]=o;
       if(!o.isMesh) return; o.material=tsamMat(o.material,us); o.castShadow=true; o.receiveShadow=false; o.frustumCulled=false;
-      if(o.isSkinnedMesh&&!/Eye|Blush|Brow|Crest/.test(o.material.name)){ const om=new THREE.MeshToonMaterial({color:"#1a1420",side:THREE.BackSide}); const th=.5*us;   // skinned verts are in skeleton units (~100x), so this is ~5mm on screen
-        om.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace("#include <project_vertex>","transformed+=normalize(objectNormal)*"+th.toFixed(5)+";\n#include <project_vertex>"); };
+      if(o.isSkinnedMesh&&!/Eye|Blush|Brow|Crest/.test(o.material.name)){ const om=new THREE.MeshToonMaterial({color:"#1a1420",side:THREE.BackSide}); const th=(HEAVEN?.9:.5)*us;   // skinned verts are in skeleton units (~100x), so this is ~5mm on screen
+        om.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace("#include <project_vertex>","transformed+=normalize(objectNormal)*"+th.toFixed(5)+(HEAVEN?"*(1.+.7*sin(position.x*.09+position.y*.07)*sin(position.z*.08-position.y*.05))":"")+";\n#include <project_vertex>"); };
         const ol=new THREE.SkinnedMesh(o.geometry,om); ol.bind(o.skeleton,o.bindMatrix); ol.frustumCulled=false; ol.userData.isOutline=true; o.parent.add(ol); } });
     m.scale.setScalar(1.13); m.userData.keep=true; m.userData.air=true; scene.add(m); TSAM.m=m;
     const mixer=new THREE.AnimationMixer(m); TSAM.mixer=mixer;
@@ -4412,7 +4434,8 @@ function tsamFrame(dt){
   const wI=Math.max(0,1-s/2.2), wR=Math.min(1,Math.max(0,(s-2.6)/3.4)), wW=Math.max(0,1-wI-wR);
   A.idle.setEffectiveWeight(wI*L); A.walk.setEffectiveWeight(wW*L); A.run.setEffectiveWeight(wR*L);
   A.walk.timeScale=Math.max(.6,s/1.9); A.run.timeScale=Math.max(.75,s/6.2);
-  TSAM.mixer.update(dt);
+  if(HEAVEN){ TSAM.acc=(TSAM.acc||0)+dt; if(TSAM.acc>=1/12){ TSAM.mixer.update(TSAM.acc); TSAM.acc=0; } }   // animated on twos: 12 poses a second, like hand-drawn
+  else TSAM.mixer.update(dt);
   { const run=Math.min(1,Math.max(0,(TSAM.spd-2.6)/3)); const lantern=HANDL&&HANDL.g&&HANDL.g.visible;
     const grip=(side,amt)=>{ const sg=side==="Left"?-1:1; for(const f of ["Index","Middle","Ring","Pinky"]) for(let k=1;k<=3;k++){ const b=TSAM.bones[side+"Hand"+f+k]; if(!b) continue; _tq.setFromAxisAngle(_tAxZ,sg*amt*(k===1?.85:1.05)); b.quaternion.multiply(_tq); }
       const t=TSAM.bones[side+"HandThumb2"]; if(t){ _tq.setFromAxisAngle(_tAxY,-sg*amt*.45); t.quaternion.multiply(_tq); } };
@@ -5123,7 +5146,7 @@ const peakR=y=>lerp(PEAK.r0,PEAK.r1,clamp(y/PEAK.h,0,1))+Math.sin(y*.55)*.35;
 const PEAK_LEDGES=[11,22];
 
 // ---------- 1 · the look: aerial haze, colour grade, gusts in the grass, falling petals ----------
-const gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uSat:{value:1.14},uVig:{value:.32},uWarm:{value:1}},
+const gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uSat:{value:HEAVEN?1.32:1.14},uVig:{value:.32},uWarm:{value:1}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader:`uniform sampler2D tDiffuse; uniform float uSat,uVig,uWarm; varying vec2 vUv;
     void main(){ vec4 t=texture2D(tDiffuse,vUv); vec3 c=t.rgb; float l=dot(c,vec3(.299,.587,.114));
