@@ -1043,7 +1043,16 @@ function terrainColor(x,z,h,out=new THREE.Color()){
         diffuseColor.rgb*=.9+.17*n1+.07*(n2-.5)+.04*(n4-.5);
         vec4 m=texture2D(uMask,(vWp.xz+190.)/380.); float road=smoothstep(.18,.62,m.r), plaza=smoothstep(.2,.7,m.g);
         vec3 grav=mix(vec3(.60,.55,.46),vec3(.78,.74,.64),n3)*(.9+.12*n2); vec3 pav=mix(vec3(.55,.53,.5),vec3(.68,.66,.62),th(floor(vWp.xz*1.25)))*(.92+.1*n4);
-        float edge=road*(1.-road)*4.; diffuseColor.rgb=mix(diffuseColor.rgb,grav,road*.95); diffuseColor.rgb=mix(diffuseColor.rgb,pav,plaza*.9); diffuseColor.rgb*=1.-edge*.16; }`); };
+        float edge=road*(1.-road)*4.; diffuseColor.rgb=mix(diffuseColor.rgb,grav,road*.95); diffuseColor.rgb=mix(diffuseColor.rgb,pav,plaza*.9); diffuseColor.rgb*=1.-edge*.16;
+        ${HEAVEN?`/* 2D heaven ground: big flat paint patches + short slanted brush dashes (dark on grass, blue-violet on snow) */
+        float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11)), snow=smoothstep(.6,.78,lum), wild=(1.-road)*(1.-plaza);
+        diffuseColor.rgb*=mix(1.,(tn(vWp.xz*.05)>.52?1.05:.95),wild);
+        float fade=1.-smoothstep(22.,55.,length(vWp-cameraPosition)); float st=0.;
+        for(int k=0;k<2;k++){ vec2 cq=vWp.xz*(1.2+float(k)*.7)+float(k)*13.1; vec2 ci=floor(cq), cf=fract(cq)-.5; float r=th(ci); vec2 d=cf-(vec2(th(ci+3.1),th(ci+7.7))-.5)*.5;
+          float ang=mix(.5,1.1,r)+snow*1.2; vec2 dr=vec2(cos(ang),sin(ang)); float al=dot(d,dr), ac=dot(d,vec2(-dr.y,dr.x)); float L=.16+.1*r;
+          st=max(st,(1.-smoothstep(L*.7,L,abs(al)))*(1.-smoothstep(.02,.035+.02*r*(1.-abs(al)/L),abs(ac)))*step(.4,r)); }
+        vec3 sc=mix(diffuseColor.rgb*vec3(.72,.8,.7),diffuseColor.rgb*vec3(.78,.82,1.02),snow);
+        diffuseColor.rgb=mix(diffuseColor.rgb,sc,st*wild*fade*.85);`:""} }`); };
   const terrain=new THREE.Mesh(g,tm); terrain.receiveShadow=true; scene.add(terrain); terrainMesh=terrain;
 }
 
@@ -1078,6 +1087,10 @@ const waterMat=(flow=0)=>new THREE.ShaderMaterial({transparent:true,depthWrite:f
     vec3 hv=normalize(normalize(uSun)+v); float spec=pow(max(dot(n,hv),0.),160.)*(1.-uNight*.8); c+=vec3(1.,.97,.9)*spec*1.6;
     float foam=(1.-smoothstep(.0,.16,depth))*(.55+.45*sin(uT*1.4+p.x*2.1+p.y*1.7)); c=mix(c,vec3(.93,.96,.95),foam*.45);
     if(uFlow>.5){ c+= smoothstep(.85,1.,sin(vUv.y*90.-uT*9.+sin(vUv.x*9.)*2.))*.25; }
+    ${HEAVEN?`/* 2D heaven water: flat depth bands, drawn wave lines, cartoon glints, inked foam */
+    float tb=floor(t*3.+.5)/3.; c=mix(uShal*1.08,uDeep*.6,tb); c=mix(c,uSky*.95,.07);
+    float wl=smoothstep(.93,.99,sin(p.x*.8+sin(p.y*.6+uT*.5)*2.2+uT*.7))*smoothstep(.2,.6,sin(p.y*.35+p.x*.1));
+    c=mix(c,vec3(.9,.96,1.),wl*.55); c+=vec3(1.,.98,.92)*step(.35,spec)*.8; c=mix(c,vec3(.96,.97,.95),step(.42,foam));`:""}
     float a=uFlow>.5?.82:clamp(.22+t*.68+fr*.25+foam*.3,0.,.93);
     gl_FragColor=vec4(c,a);
 #include <colorspace_fragment>
