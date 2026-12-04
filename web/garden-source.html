@@ -1238,7 +1238,15 @@ function paintLeaves(m,c,hgt){ const prev=m.onBeforeCompile, key=m.customProgram
 varying vec3 vLp; float lh(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
 float ln3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(lh(i),lh(i+vec3(1,0,0)),f.x),mix(lh(i+vec3(0,1,0)),lh(i+vec3(1,1,0)),f.x),f.y),mix(mix(lh(i+vec3(0,0,1)),lh(i+vec3(1,0,1)),f.x),mix(lh(i+vec3(0,1,1)),lh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
-  { vec3 q=vLp*vec3(7.,11.,7.); vec3 dn=vec3(ln3(q),ln3(q+17.3),ln3(q+41.7))-.5; normal=normalize(normal+dn*.95); }`); };
+  { vec3 q=vLp*vec3(7.,11.,7.); vec3 dn=vec3(ln3(q),ln3(q+17.3),ln3(q+41.7))-.5; normal=normalize(normal+dn*.95); }`)
+      .replace("#include <opaque_fragment>",`{ /* leaf clumps: scalloped ink strokes along the bottom of each clump, only up close */
+    vec3 q=vLp*5.5; vec3 ci=floor(q); float f1=9.,f2=9.; vec3 c1=vec3(0.);
+    for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){ vec3 g=ci+vec3(x,y,z); vec3 o=g+vec3(lh(g),lh(g+5.1),lh(g+9.7)); float d=length((q-o)*vec3(1.,1.4,1.)); if(d<f1){ f2=f1; f1=d; c1=o; } else if(d<f2) f2=d; }
+    float edge=1.-smoothstep(.04,.11,f2-f1); float low=smoothstep(.0,-.25,q.y-c1.y);
+    float near=1.-smoothstep(10.,24.,length(vViewPosition));
+    outgoingLight=mix(outgoingLight,outgoingLight*vec3(.42,.5,.4),edge*low*near*.85);
+    outgoingLight+=vec3(.05,.07,.03)*smoothstep(.55,.2,f1)*step(.25,q.y-c1.y)*near; }
+#include <opaque_fragment>`); };
   m.customProgramCacheKey=()=>key+"pl"+c.x.toFixed(2)+c.y.toFixed(2)+hgt.toFixed(2); }
 function toF32(g){ for(const k of Object.keys(g.attributes)){ const a=g.attributes[k]; if(a.isInterleavedBufferAttribute||a.normalized||!(a.array instanceof Float32Array)){ const n=a.count, sz=a.itemSize, arr=new Float32Array(n*sz); for(let i=0;i<n;i++){ arr[i*sz]=a.getX(i); if(sz>1) arr[i*sz+1]=a.getY(i); if(sz>2) arr[i*sz+2]=a.getZ(i); if(sz>3) arr[i*sz+3]=a.getW(i); } g.setAttribute(k,new THREE.BufferAttribute(arr,sz)); } } return g; }
 function inBox(x,z,m){ for(const b of boxes){ const dx=x-b.x, dz=z-b.z; const lx=dx*b.c-dz*b.s, lz=dx*b.s+dz*b.c; if(Math.abs(lx)<b.hw+m&&Math.abs(lz)<b.hd+m) return true; } return false; }
