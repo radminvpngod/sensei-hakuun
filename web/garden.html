@@ -2463,7 +2463,7 @@ function showWhisper(msg,ms){ whisperBusy=true; whisperCur=msg; $("#whisperT").t
 $("#whisper").addEventListener("click",()=>{ $("#whisper").classList.remove("show"); openChat(); });
 let discT; function discover(d){ $("#discK").textContent=d.k; $("#discN").textContent=d.n; $("#disc").classList.add("show"); clearTimeout(discT); discT=setTimeout(()=>$("#disc").classList.remove("show"),3200);
   setTimeout(()=>{ whisper(d.line,9000); speak(d.line); },1800); chime(); }
-$("#hint").textContent = isTouch ? "Joystick to walk · 転 to roll · drag to look · 話 to talk to Sensei" : "Move the mouse to look · WASD walk · Shift run · Space roll (leap while running) · walk into walls to climb · Click/X attack · Right-click heavy · E interact";
+$("#hint").textContent = isTouch ? "Joystick to walk · 転 to roll · drag to look · 話 to talk to Sensei" : "Move the mouse to look · WASD walk · Shift run · Space roll (leap while running) · walk into walls to climb · Click/X attack · Right-click heavy · hold C block (tap to parry) · E interact";
 
 /* ===================== audio: music + ambience ===================== */
 let actx=null, master=null, musicBus=null, soundOn=false, wfGain=null, crickGain=null, musicTimer=null, fluteTimer=null, crickTimer=null;
@@ -2778,7 +2778,7 @@ function poseFrame(dt,moving){ if(ROLL.t>=0){ rollPose(); return; } if(!POSE.kin
   else if(k==="offer"){ pUpper.rotation.x=.4*e; pRig.position.y=-.08*e; } }
 // ---- dodge roll: a basic Souls-style forward roll ----
 const ROLL={t:-1,dir:{x:0,z:1},cd:0}; const ROLL_T=.62;
-function startRoll(){ if(entered&&!chatOpen&&!uiBlock()&&pkSpace()) return; if(PK.air||PK.mode) return; if(!entered||chatOpen||uiBlock()||pmode!=="walk"||zone==="sky"||ROLL.t>=0||ROLL.cd>0||TRAVELING||(typeof ADV!=="undefined"&&ADV.onTop)) return;
+function startRoll(){ if(entered&&!chatOpen&&!uiBlock()&&pkSpace()) return; if(PK.air||PK.mode||PHP.stag>0) return; if(CB.atk){ CB.atk=null; CB.stop=0; }   /* dodge-cancel: roll out of any swing */ if(!entered||chatOpen||uiBlock()||pmode!=="walk"||zone==="sky"||ROLL.t>=0||ROLL.cd>0||TRAVELING||(typeof ADV!=="undefined"&&ADV.onTop)) return;
   let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x+PAD1.x, iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y+PAD1.y;
   let dx=Math.sin(player.rotation.y), dz=Math.cos(player.rotation.y);
   if(Math.hypot(ix,iz)>.2){ const fwd=tmpV.subVectors(controls.target,camera.position).setY(0).normalize(); const rx=-fwd.z, rz=fwd.x; dx=rx*ix-fwd.x*iz; dz=rz*ix-fwd.z*iz; const l=Math.hypot(dx,dz); dx/=l; dz/=l; }
@@ -2947,7 +2947,7 @@ function padPoll(dt){ if(!navigator.getGamepads) return; const gps=[...navigator
       } else { padCursor(0,false); PAD1.x=mx; PAD1.y=my; if(edge(1)) PADS.bT=performance.now(); if(rel(1)&&performance.now()-(PADS.bT||0)<260) startRoll(); PAD1.run=(b(1)&&performance.now()-(PADS.bT||0)>260)||b(7)||b(10);
         if((rx||ry)&&!ENSO.open){ const off=camera.position.clone().sub(controls.target); const sph=new THREE.Spherical().setFromVector3(off); sph.theta-=rx*dt*2.4; sph.phi=clamp(sph.phi+ry*dt*1.6,controls.minPolarAngle+.05,controls.maxPolarAngle-.05); off.setFromSpherical(sph); camera.position.copy(controls.target).add(off); }
         if(b(4)){ if(!ENSO.open) ensoOpen(); if(Math.hypot(rx,ry)>.5) ensoAim(Math.atan2(ry,rx)); } else if(rel(4)) ensoClose(true);
-        if(!ENSO.open){ if(edge(0)){ if(RIDE.mode) rideEnd(); else doInteract(); } if(edge(2)) useTool(); if(edge(3)) toggleHorse(); if(edge(5)) finderNext(); if(edge(6)) openScroll(); if(edge(8)) openJournal(); if(edge(11)){ const a=player.rotation.y, off=camera.position.clone().sub(controls.target), L=Math.hypot(off.x,off.z); camera.position.x=controls.target.x-Math.sin(a)*L; camera.position.z=controls.target.z-Math.cos(a)*L; } } }
+        if(!ENSO.open){ if(edge(0)){ if(RIDE.mode) rideEnd(); else doInteract(); } if(edge(2)) useTool(); if(edge(3)) toggleHorse(); if(edge(5)) finderNext(); if(edge(6)) openScroll(); PADS.lb=b(4); if(edge(7)) PADS.rtT=performance.now(); if(b(7)&&PADS.rtT&&performance.now()-PADS.rtT>350){ PADS.rtT=0; cbAttack(true); } if(rel(7)&&PADS.rtT){ PADS.rtT=0; cbAttack(false); } if(edge(8)) openJournal(); if(edge(11)){ const a=player.rotation.y, off=camera.position.clone().sub(controls.target), L=Math.hypot(off.x,off.z); camera.position.x=controls.target.x-Math.sin(a)*L; camera.position.z=controls.target.z-Math.cos(a)*L; } } }
     } else {
       if(pointerMode){ const c=PADS.cur[1]; if(mx||my||rx||ry){ c.x=clamp(c.x+(mx+rx)*.75*dt,0,1); c.y=clamp(c.y+(my+ry)*.75*dt,0,1); p2Aim(c.x,c.y); }
         if(MG===TAIKO&&TAIKO.duel){ if(edge(0)||edge(2)) TAIKO.drum("don",1); if(edge(1)||edge(3)) TAIKO.drum("ka",1); }
@@ -2983,7 +2983,7 @@ function frame(now){
     let iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y+rjoy.y+P1J.y+PAD1.y;
     const mag=Math.min(1,Math.hypot(ix,iz));
     if(PAPER) paperInput(ix,iz,mag);
-    if(PK.mode&&pkOn()){ pkActive(dt,ix,iz); } else if(PK.air&&pkOn()){ pkAirMove(dt,ix,iz); } else if(PK.lock>0){ PK.lock-=dt; speedNow=0; } else if(CB.atk){ speedNow=0; } else if((RIDE.mode==="ski"||RIDE.mode==="board")){ skiMove(dt,clamp(ix,-1,1),clamp(iz,-1,1)); } else if(horseFP()){ horseFPMove(dt,clamp(ix,-1,1),clamp(iz,-1,1)); } else if(RIDE.mode==="sled"&&ROLL.t<0){ dogSledMove(dt,ix,iz); } else if(ROLL.t>=0) { rollMove(dt); } else if(mag>.08){
+    if(PK.mode&&pkOn()){ pkActive(dt,ix,iz); } else if(PK.air&&pkOn()){ pkAirMove(dt,ix,iz); } else if(PK.lock>0){ PK.lock-=dt; speedNow=0; } else if(CB.atk||PHP.stag>0){ speedNow=0; } else if((RIDE.mode==="ski"||RIDE.mode==="board")){ skiMove(dt,clamp(ix,-1,1),clamp(iz,-1,1)); } else if(horseFP()){ horseFPMove(dt,clamp(ix,-1,1),clamp(iz,-1,1)); } else if(RIDE.mode==="sled"&&ROLL.t<0){ dogSledMove(dt,ix,iz); } else if(ROLL.t>=0) { rollMove(dt); } else if(mag>.08){
       if(POSE.kind) poseEnd();
       const fwd=tmpV.subVectors(controls.target,camera.position).setY(0).normalize(); const rx=-fwd.z, rz=fwd.x;
       let mx=(rx*ix - fwd.x*iz), mz=(rz*ix - fwd.z*iz); const ml=Math.hypot(mx,mz); mx/=ml; mz/=ml;
@@ -4447,7 +4447,7 @@ function cbDummy(x,z){ const g=new THREE.Group(); const T=c=>toon(c); const OB=m
   const y=H(x,z); g.position.set(x,y,z); g.rotation.y=Math.atan2(player.position.x-x,player.position.z-z); g.userData.keep=true; scene.add(g);
   const d={g,body,wisp,x,z,hp:5,max:5,shake:0,down:0,dir:{x:0,z:1},drops:[]}; CB.dummies.push(d); addCircle(x,z,.35); return d; }
 function cbIn(){ return entered&&!chatOpen&&!uiBlock()&&pmode==="walk"&&zone==="world"&&!RIDE.mode&&!PK.mode&&!PK.air&&ROLL.t<0&&TSAM&&TSAM.ready&&TSAM.on; }
-function cbAttack(heavy){ if(!cbIn()) return; cbSword(); if(CB.atk){ if(!heavy&&CB.t>.25) CB.queue="l"; return; }
+function cbAttack(heavy){ if(!cbIn()||PHP.stag>0||PHP.block) return; cbSword(); if(CB.atk){ if(!heavy&&CB.t>.25) CB.queue="l"; return; }
   CB.drawn=true; CB.idleT=0; let id; if(heavy){ id="h"; CB.chain=0; } else { if(CB.chainT<=0) CB.chain=0; id=["l1","l2","l3"][CB.chain%3]; CB.chain++; }
   // soft lock: turn to the nearest spirit in front of us
   let best=null,bd=4.5; for(const d of CB.dummies){ if(d.down>0) continue; const dd=Math.hypot(d.x-player.position.x,d.z-player.position.z); if(dd<bd){ bd=dd; best=d; } }
@@ -4462,6 +4462,7 @@ function cbHit(M){ const p=player.position, fx=Math.sin(player.rotation.y), fz=M
     any=true; d.hp-=M[6]; d.shake=big?1:.6; d.dir={x:dx/Math.max(dist,.01),z:dz/Math.max(dist,.01)};
     for(let i=0;i<(big?18:8);i++){ const m=new THREE.Mesh(new THREE.SphereGeometry(.03+Math.random()*.05,6,4),new THREE.MeshBasicMaterial({color:"#15111a"})); m.position.set(d.x,d.g.position.y+1.3,d.z); scene.add(m); d.drops.push({m,v:new THREE.Vector3((Math.random()-.5)*3+d.dir.x*2,Math.random()*3+1,(Math.random()-.5)*3+d.dir.z*2),t:0}); }
     if(d.hp<=0){ d.down=7; d.hp=d.max; } }
+  if(typeof shHitBy==="function"&&shHitBy(M)) any=true;
   if(any){ CB.stop=big?.32:.085; thwack(big); if(big){ CB.imp=4; } CB.lines=big?.45:.12; const sp=new THREE.Vector3(p.x+fx*1.2,p.y+1.2,p.z+fz*1.2).project(camera); CB.lx=(sp.x+1)/2; CB.ly=(1-sp.y)/2; } }
 function cbLines(){ let c=document.getElementById("cbLines"); if(!c){ c=document.createElement("canvas"); c.id="cbLines"; c.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5"; document.body.appendChild(c); } return c; }
 function cbSpawn(){ CB.spawned=true; const found=[]; for(let r=7;r<20&&found.length<2;r+=1.5) for(let k=0;k<16&&found.length<2;k++){ const a=k/16*TAU, x=Math.sin(a)*r, z=40+Math.cos(a)*r;
@@ -4504,6 +4505,89 @@ addEventListener("mousedown",e=>{ if(!(PL.locked||document.pointerLockElement)||
 addEventListener("contextmenu",e=>{ if(PL.locked||document.pointerLockElement) e.preventDefault(); });
 addEventListener("keydown",e=>{ if(e.code==="KeyX"&&!e.repeat&&document.activeElement!==$("#inp")) cbAttack(e.shiftKey); });
 
+/* ===================== v78: shades (possessed shadow samurai that fight back), block/parry, dodge-cancel, player health ===================== */
+const SHD={list:[],buf:null,clips:null,loading:false,spawned:false,mat:null};
+const PHP={hp:100,max:100,inv:0,block:false,blockAt:-9,stag:0,bar:null,show:0};
+async function shLoad(){ if(SHD.loading||SHD.clips) return; SHD.loading=true;
+  try{ SHD.buf=await (await fetch("assets/samurai.glb")).arrayBuffer(); const ej=await (await fetch("assets/enemy_moves.json")).json(); const sj=await (await fetch("assets/sword_moves.json")).json();
+    SHD.clips={}; for(const j of [...ej,...sj.filter(c=>/hit_|death/.test(c.name))]){ const cl=THREE.AnimationClip.parse({name:j.name,duration:j.duration,tracks:j.tracks}); cl.uuid=THREE.MathUtils.generateUUID(); SHD.clips[j.name]=cl; } }
+  catch(e){ console.warn("[shade] load",e); } SHD.loading=false; }
+function shMake(x,z){ const {GLTFLoader}=SHD.GL; new GLTFLoader().parse(SHD.buf.slice(0),"",gl=>{ const m=gl.scene; const mats=new Map(); const bones={};
+    m.traverse(o=>{ if(o.isBone) bones[o.name.replace("mixamorig","").replace(":","")]=o; if(!o.isMesh) return; o.frustumCulled=false; o.castShadow=true;
+      const n=(o.material.name||""); const c=/Face|Skin/.test(n)?"#3a2c48":/Scarf|Sash|Red/.test(n)?"#5a1830":/Hat/.test(n)?"#2c2236":"#221a2e";
+      o.material=new THREE.MeshToonMaterial({color:c,gradientMap:gm,emissive:new THREE.Color("#000000")}); mats.set(o.material,1); });
+    m.scale.setScalar(1.13); m.userData.keep=true; m.userData.air=true; scene.add(m);
+    const mixer=new THREE.AnimationMixer(m); const A={}; for(const k in SHD.clips){ const a=mixer.clipAction(SHD.clips[k]); a.setEffectiveWeight(0); a.play(); if(/m_die|m_swipe|hit_|death|m_jump|m_roar/.test(k)){ a.setLoop(THREE.LoopOnce); a.clampWhenFinished=true; } A[k]=a; }
+    const eyeM=new THREE.MeshBasicMaterial({color:"#ff2a2a"}); const eyes=[0,1].map(()=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),eyeM); e.userData.keep=true; e.userData.air=true; scene.add(e); return e; });
+    const bar=document.createElement("div"); bar.className="shBar"; bar.innerHTML="<i></i>"; document.body.appendChild(bar);
+    const e={m,mixer,A,bones,eyes,eyeM,mats:[...mats.keys()],bar,x,z,hx:x,hz:z,y:H(x,z),yaw:0,hp:10,max:10,state:"idle",t:0,cool:1,flash:0,hitDone:false,dead:0,cur:null,w:{}};
+    SHD.list.push(e); shPlay(e,"m_breath"); }); }
+function shPlay(e,n,from=0,speed=1){ if(!e.A[n]) return; const a=e.A[n]; a.reset(); a.time=from; a.timeScale=speed; a.play(); e.cur=n; }
+function shSpawn(){ SHD.spawned=true; const p0={x:0,z:46}; const found=[];
+  for(let r=24;r<40&&found.length<2;r+=2) for(let k=0;k<24&&found.length<2;k++){ const a=k/24*TAU, x=p0.x+Math.sin(a)*r, z=p0.z+Math.cos(a)*r;
+    if(inBox(x,z,1.5)||lakeE(x,z)<1.5||onStairs(x,z)||streamDist(x,z)<2.5) continue; if(circles.some(c=>Math.hypot(c.x-x,c.z-z)<c.r+2)) continue;
+    let flat=true; for(const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]) if(Math.abs(H(x+dx,z+dz)-H(x,z))>.7) flat=false; if(!flat) continue; if(found.some(f=>Math.hypot(f[0]-x,f[1]-z)<5)) continue; found.push([x,z]); }
+  for(const [x,z] of found) shMake(x,z); }
+function shHurtPlayer(e,dmg){ if(PHP.inv>0||ROLL.t>=0||PHP.hp<=0) return "miss"; const now=performance.now()/1000;
+  const dx=e.x-player.position.x, dz=e.z-player.position.z, d=Math.hypot(dx,dz)||1;
+  if(PHP.block){ const facing=(Math.sin(player.rotation.y)*dx+Math.cos(player.rotation.y)*dz)/d>.2; if(facing){
+      if(now-PHP.blockAt<.28){ // parry!
+        e.state="stagger"; e.t=0; shPlay(e,"hit_head",0,.6); CB.stop=.22; CB.imp=4; CB.lines=.35; const sp=new THREE.Vector3(e.x,e.y+1.3,e.z).project(camera); CB.lx=(sp.x+1)/2; CB.ly=(1-sp.y)/2; thwack(true); toast("Parry!"); return "parry"; }
+      PHP.hp-=dmg*.2; thwack(false); const np={x:player.position.x-dx/d*.45,z:player.position.z-dz/d*.45}; collide(np); player.position.x=np.x; player.position.z=np.z; PHP.show=4; return "block"; } }
+  PHP.hp-=dmg; PHP.inv=.55; PHP.show=5; CB.atk=null; const np={x:player.position.x-dx/d*1.1,z:player.position.z-dz/d*1.1}; collide(np); player.position.x=np.x; player.position.z=np.z;
+  if(TSAM&&TSAM.A&&TSAM.A.hit_chest){ PHP.stag=.4; tsamPlay("hit_chest",0,1); } thwack(false); hurtFlash();
+  if(PHP.hp<=0) phDown(); return "hit"; }
+function hurtFlash(){ let v=document.getElementById("hurtV"); if(!v){ v=document.createElement("div"); v.id="hurtV"; v.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 160px 40px rgba(150,10,20,.7);opacity:0;transition:opacity .5s"; document.body.appendChild(v); } v.style.transition="none"; v.style.opacity=1; requestAnimationFrame(()=>{ v.style.transition="opacity .6s"; v.style.opacity=0; }); }
+function phDown(){ toast("The shade drives you back. Breathe, and try again."); PHP.hp=PHP.max; PHP.inv=2; const p=player.position; p.set(0,0,46); p.y=groundY(p.x,p.z); for(const e of SHD.list){ if(e.state!=="dead"){ e.state="return"; e.hp=e.max; } } }
+function shHitBy(M){ const p=player.position, fx=Math.sin(player.rotation.y), fz=Math.cos(player.rotation.y); let any=false; const big=M[7]==="finisher";
+  for(const e of SHD.list){ if(e.state==="dead") continue; const dx=e.x-p.x, dz=e.z-p.z, dist=Math.hypot(dx,dz); if(dist>2.7||(dx*fx+dz*fz)/Math.max(dist,.01)<.3) continue;
+    any=true; const dmg=M[6]*(e.state==="stagger"?2:1); e.hp-=dmg; e.flash=.12; const k=big?1.6:.6; const np={x:e.x+dx/Math.max(dist,.01)*k,z:e.z+dz/Math.max(dist,.01)*k}; collide(np); e.x=np.x; e.z=np.z;
+    for(let i=0;i<(big?14:6);i++) addInkPuff(e.x,e.y+1.2,e.z,"#2a1838");
+    if(e.hp<=0){ e.state="dead"; e.t=0; e.dead=25; shPlay(e,"m_die",.2,1.2); toast("The shade's spirit is freed."); }
+    else if(e.state!=="stagger"||big){ e.state="hurt"; e.t=0; shPlay(e,"hit_chest",0,1); } }
+  return any; }
+function shadeFrame(dt){ if(!SHD.spawned&&typeof natReady!=="undefined"&&natReady&&zone==="world"&&TSAM.ready){ if(!SHD.clips){ shLoad(); return; } SHD.spawned=true; import("three/addons/loaders/GLTFLoader.js").then(mod=>{ SHD.GL=mod; shSpawn(); }); return; }
+  PHP.inv=Math.max(0,PHP.inv-dt); PHP.stag=Math.max(0,PHP.stag-dt);
+  // block: hold C (not while hanging) or LT
+  const want=!!((keys.KeyC&&!PK.mode)||PADS.lb)&&cbIn()&&!CB.atk; if(want&&!PHP.block) PHP.blockAt=performance.now()/1000; PHP.block=want; if(want){ CB.drawn=true; CB.idleT=0; speedNow=Math.min(speedNow,2); }
+  if(PHP.hp<PHP.max&&PHP.inv<=0) PHP.hp=Math.min(PHP.max,PHP.hp+dt*(PHP.show>0?1:6));
+  phBar(dt);
+  const p=player.position, cam=camera;
+  for(const e of SHD.list){ const A=e.A; e.t+=dt; e.cool=Math.max(0,e.cool-dt); const dx=p.x-e.x, dz=p.z-e.z, dist=Math.hypot(dx,dz), home=Math.hypot(e.x-e.hx,e.z-e.hz);
+    let mv=0;
+    if(e.state==="dead"){ e.dead-=dt; if(e.dead<22){ e.m.position.y-=dt*.25; } if(e.dead<=0){ e.state="idle"; e.hp=e.max; e.x=e.hx; e.z=e.hz; shPlay(e,"m_roar",0,1); } }
+    else if(e.state==="hurt"){ if(e.t>.45){ e.state="chase"; } }
+    else if(e.state==="stagger"){ if(e.t>1.4){ e.state="chase"; e.cool=.6; } }
+    else if(e.state==="return"){ mv=3.5; e.yaw=Math.atan2(e.hx-e.x,e.hz-e.z); if(home<1){ e.state="idle"; } }
+    else if(e.state==="attack"){ const a=A.m_swipe, ct=a.time; if(ct<1.2) e.yaw=angLerp(e.yaw,Math.atan2(dx,dz),Math.min(1,dt*6));
+      e.eyeM.color.setRGB(1,ct>.55&&ct<1.25?.9:.16,ct>.55&&ct<1.25?.7:.16);   // eyes flash white-hot just before the swipe: that's your cue to parry or dodge
+      if(!e.hitDone&&ct>=1.25){ e.hitDone=true; if(dist<2.3&&(Math.sin(e.yaw)*dx+Math.cos(e.yaw)*dz)/Math.max(dist,.01)>.3) shHurtPlayer(e,14); }
+      if(ct>=1.95||!a.isRunning()){ e.state="chase"; e.cool=1.3+Math.random()*.8; } }
+    else { // idle / chase
+      const aggro=dist<14&&PHP.hp>0&&home<26&&zone==="world";
+      if(!aggro){ if(home>2){ e.state="return"; } else { e.state="idle"; if(e.cur!=="m_breath") shPlay(e,"m_breath"); } }
+      else { e.state="chase"; e.yaw=angLerp(e.yaw,Math.atan2(dx,dz),Math.min(1,dt*7));
+        if(dist>1.75){ mv=dist>5?4.6:2.2; } else if(e.cool<=0){ e.state="attack"; e.t=0; e.hitDone=false; shPlay(e,"m_swipe",.3,1.05); } } }
+    if(mv>0){ const np={x:e.x+Math.sin(e.yaw)*mv*dt,z:e.z+Math.cos(e.yaw)*mv*dt}; collide(np); e.x=np.x; e.z=np.z; const want=mv>3?"m_run":"m_walk"; if(e.cur!==want) shPlay(e,want); e.A[want].timeScale=mv>3?1.1:1; }
+    else if(e.state==="chase"&&e.cur!=="m_breath"&&e.cur!=="m_swipe") shPlay(e,"m_breath");
+    // keep shades and player apart
+    if(dist<.95&&e.state!=="dead"){ const k=(.95-dist)/2; e.x-=dx/Math.max(dist,.01)*k; e.z-=dz/Math.max(dist,.01)*k; }
+    for(const o of SHD.list){ if(o===e) continue; const ox=e.x-o.x, oz=e.z-o.z, od=Math.hypot(ox,oz); if(od<1.1&&od>.01){ e.x+=ox/od*(1.1-od)*.5; e.z+=oz/od*(1.1-od)*.5; } }
+    if(e.state!=="dead") e.y=H(e.x,e.z);
+    // animation weights: whichever is current, quick crossfade
+    for(const k in A){ const tg=k===e.cur?1:0; const w=(e.w[k]||0)+(tg-(e.w[k]||0))*(1-Math.exp(-dt*12)); e.w[k]=w; A[k].setEffectiveWeight(w); }
+    if(HEAVEN){ e.acc=(e.acc||0)+dt; if(e.acc>=1/12){ e.mixer.update(e.acc); e.acc=0; } } else e.mixer.update(dt);
+    e.m.position.set(e.x,e.state==="dead"?e.m.position.y:e.y,e.z); e.m.rotation.y=e.yaw; e.m.updateMatrixWorld(true);
+    e.flash=Math.max(0,e.flash-dt); for(const mt of e.mats) mt.emissive.setScalar(e.flash>0?.9:0);
+    if(e.state!=="attack") e.eyeM.color.setRGB(1,.16,.16);
+    const hb=e.bones.Head; if(hb){ const hp=hb.getWorldPosition(_tv); const fw=_tv2.set(Math.sin(e.yaw),0,Math.cos(e.yaw)); e.eyes.forEach((ey,i)=>{ ey.position.copy(hp).addScaledVector(fw,.16); ey.position.y+=.06; ey.position.x+=Math.cos(e.yaw)*(i?.06:-.06); ey.position.z-=Math.sin(e.yaw)*(i?.06:-.06); ey.visible=e.state!=="dead"||e.dead>23; }); }
+    // health bar over its head
+    const show=e.state!=="dead"&&e.hp<e.max&&dist<25; e.bar.style.display=show?"block":"none";
+    if(show){ const sp=_tv.set(e.x,e.y+2.55,e.z).project(cam); e.bar.style.left=((sp.x+1)/2*innerWidth-30)+"px"; e.bar.style.top=((1-sp.y)/2*innerHeight)+"px"; e.bar.firstChild.style.width=(e.hp/e.max*100)+"%"; } } }
+function phBar(dt){ if(!PHP.bar){ const s=document.createElement("style"); s.textContent=".shBar{position:fixed;width:60px;height:6px;background:rgba(20,14,26,.55);border:1px solid #15111a;border-radius:3px;pointer-events:none;z-index:4;display:none}.shBar i{display:block;height:100%;background:#9a2a3a;border-radius:2px}#phBar{position:fixed;left:18px;bottom:64px;width:180px;height:10px;background:rgba(239,230,208,.85);border:2px solid #1b1522;border-radius:6px;pointer-events:none;z-index:4;transition:opacity .4s}#phBar i{display:block;height:100%;background:#b3303f;border-radius:4px}"; document.head.appendChild(s);
+    PHP.bar=document.createElement("div"); PHP.bar.id="phBar"; PHP.bar.innerHTML="<i></i>"; document.body.appendChild(PHP.bar); }
+  PHP.show=Math.max(0,PHP.show-dt); const near=SHD.list.some(e=>e.state!=="idle"&&e.state!=="dead"&&e.state!=="return"); PHP.bar.style.opacity=(near||PHP.show>0||PHP.hp<PHP.max)&&entered?1:0; PHP.bar.firstChild.style.width=Math.max(0,PHP.hp/PHP.max*100)+"%"; }
+
 const TSAM_MOVES=["sword_atk","sword_atk_ip","sword_idle","cross","jab","hit_chest","hit_head","death","roll_q","cast","rjump","hland","climbloop","vault","climbup","shimmy","hurt","hang","hclimb","jover","hopup","hdrop","jdown","ladder","hopl","hopr"];
 function tsamPlay(n,from=0,speed=1){ const A=TSAM.A; if(!A[n]) return; const a=A[n]; a.reset(); a.time=from; a.timeScale=speed; a.play(); TSAM.move=n; }
 const _tq=new THREE.Quaternion(),_tq2=new THREE.Quaternion(),_tv=new THREE.Vector3(),_tv2=new THREE.Vector3(),_tAxZ=new THREE.Vector3(0,0,1),_tAxY=new THREE.Vector3(0,1,0);
@@ -4542,9 +4626,10 @@ function tsamFrame(dt){
   else if(PK.mode==="hang"&&A.shimmy){ if(TSAM.move!=="shimmy") tsamPlay("shimmy",0,0); A.shimmy.timeScale=PK.shimV; }
   else if(PK.mode==="move"&&A[PK.clip]){ const tag=PK.kind+PK.from.x.toFixed(3); if(TSAM.pkTag!==tag){ TSAM.pkTag=tag; tsamPlay(PK.clip,PK.c0,PK.cs); } }
   if(!PK.mode&&["shimmy","hclimb","hang","vault"].includes(TSAM.move)) TSAM.move=null;
-  if(CB.atk) TSAM.move=CB.atk.M[0];
+  if(PHP.stag>0&&A.hit_chest) TSAM.move="hit_chest";
+  else if(CB.atk) TSAM.move=CB.atk.M[0];
   else if(CB.drawn&&TSAM.spd<.6&&!PK.mode&&!inAir&&!rolling){ if(TSAM.move!=="sword_idle") tsamPlay("sword_idle",0,1); }
-  else if(["sword_idle","sword_atk_ip","sword_atk","cross"].includes(TSAM.move)) TSAM.move=null;
+  else if(["sword_idle","sword_atk_ip","sword_atk","cross","hit_chest"].includes(TSAM.move)) TSAM.move=null;
   if(rolling&&A.jover&&TSAM.move!=="jover") tsamPlay("jover",1.3,1.55);
   if(TSAM.move==="jover"&&!rolling&&A.jover.time>2.15) TSAM.move=null;
   if(TSAM.move==="hland"&&!A.hland.isRunning()) TSAM.move=null;
@@ -4611,7 +4696,7 @@ function sky2Frame(dt){ sky2Init(); if(!SKY2.mat) return; const U=SKY2.mat.unifo
   for(const c of SKY2.clouds){ c.userData.a+=c.userData.sp*dt; c.position.set(camera.position.x+Math.cos(c.userData.a)*c.userData.d,camera.position.y+c.userData.y,camera.position.z+Math.sin(c.userData.a)*c.userData.d); c.visible=vis; }
   if(SKY2.stars){ SKY2.stars.position.copy(camera.position); SKY2.stars.material.opacity=clamp((nt-.35)*1.6,0,1)*(.75+.25*Math.sin(performance.now()*.0013)); SKY2.stars.visible=vis; } }
 
-const FRAME_SYS=[v62Frame,townFrame,horseFx,paperAnimFrame,dogFrame,handLanternFrame,paperTintFrame,craneFrame,memoryFrame,inkbarFrame,finderFrame,rideFrame,inkFrame,dlgBubbleFrame,cullFrame,footFrame,animFrame,tsamFrame,combatFrame,sky2Frame];
+const FRAME_SYS=[v62Frame,townFrame,horseFx,paperAnimFrame,dogFrame,handLanternFrame,paperTintFrame,craneFrame,memoryFrame,inkbarFrame,finderFrame,rideFrame,inkFrame,dlgBubbleFrame,cullFrame,footFrame,animFrame,tsamFrame,combatFrame,shadeFrame,sky2Frame];
 
 /* ===================== v57: accessories. Hats, scarves and charms you find in the world, worn from the journal's Wardrobe ===================== */
 const ACC_DEF={
