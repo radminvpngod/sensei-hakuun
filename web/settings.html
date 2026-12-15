@@ -48,9 +48,13 @@ input[type=range]{width:150px;accent-color:#c8452f}
 <div class="row"><div class="l">Talk to Sensei (voice command)</div><div class="hk" data-hk="listen"></div></div>
 <div class="row"><div class="l">Hide / show Sensei</div><div class="hk" data-hk="hide"></div></div>
 <div class="row"><div class="l">Open the Garden</div><div class="hk" data-hk="garden"></div></div>
+<div class="row"><div class="l">Open the Scroll (what Sensei is doing, timers, memory, PC stats)</div><div class="hk" data-hk="scroll"></div></div>
 
 <h2>Voice commands</h2>
 <div class="row"><div class="l"><span class="dot" id="earsDot"></span><span id="earsStat"></span><small>Press your talk hotkey, or hold 🎙 on the phone remote, then say things like “open Deadlock”, “play lofi”, “youtube cat videos”, “volume up”, “go rest”, or just ask him anything.</small></div><div style="display:flex;gap:6px"><button class="btn" id="log">Show log</button><button class="btn" id="ears">Set up</button><button class="btn" id="earsTest">Test mic</button></div></div>
+
+<div class="row"><div class="l">“Hey Sensei” wake word<small>Say his name and he listens, no hotkey. The mic stays open, but only short clips with speech are checked, on your PC. One-time ~75 MB download. Uses a little CPU while people talk.</small></div><div class="sw" data-k="wakeWord"></div></div>
+<div class="row"><div class="l">Keep listening after he answers<small>For a few seconds after a spoken answer you can reply without saying his name</small></div><div class="sw" data-k="followUp"></div></div>
 
 <h2>Sensei's mind</h2>
 <div class="row"><div class="l"><span class="dot" id="mindDot"></span><span id="mindStat">Checking…</span><small>His conversations run through your claude.ai plan. Sign in once (email code works best), then press “Wake Sensei's mind”.</small></div><button class="btn main" id="mind">Open</button></div>

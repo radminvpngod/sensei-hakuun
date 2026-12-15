@@ -1,7 +1,7 @@
 {
- "version": 78,
+ "version": 79,
  "shellApi": 2,
- "notes": "Fix: the freezes every few steps. The old paper-sprite system was still rebuilding sprite lighting maps behind the 3D samurai (spikes up to 0.8 s); it now stays idle while the 3D samurai is on. Shaders are warmed once at load. Clouds now sit high in the sky above wherever you are (no more clipping/flickering into mountain tops), and the soft clouds are back.",
+ "notes": "Sensei got a JARVIS mind. Say “Hey Sensei” (turn it on in Settings or on the Scroll) or use your talk hotkey, then ask for several things at once: open games, play music, switch or close windows, set the volume, set timers and reminders, take a screenshot, look at your screen, read what you copied, and remember things about you. Ctrl+Alt+K opens the Scroll: what he heard, each step he is doing, now playing, timers, your CPU/GPU/RAM and what he remembers. You can also type to him there.",
  "files": [
   "brain-client.js",
   "core.js",
@@ -42,7 +42,11 @@
   "assets/sam_straw.jpg",
   "assets/sam_wood.jpg",
   "assets/sword_moves.json",
-  "assets/enemy_moves.json"
+  "assets/enemy_moves.json",
+  "mind.js",
+  "agent.js",
+  "wake.js",
+  "scroll.html"
  ],
  "minShell": "0.2.0"
 }

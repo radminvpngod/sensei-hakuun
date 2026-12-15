@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>The Scroll — Sensei</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;font-family:"Segoe UI",system-ui,sans-serif;color:#2b2420;user-select:none;overflow:hidden}
+.scroll{position:absolute;left:14px;right:14px;top:16px;bottom:16px;background:linear-gradient(180deg,#f6eedb,#efe4c9);border-radius:4px;
+ box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 0 40px rgba(120,90,50,.18);display:flex;flex-direction:column;animation:unroll .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes unroll{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.rod{position:absolute;left:4px;right:4px;height:18px;border-radius:9px;background:linear-gradient(180deg,#5a2a1c,#2e140c);box-shadow:0 4px 10px rgba(0,0,0,.45);z-index:2}
+.rod.t{top:6px}.rod.b{bottom:6px}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:22px 22px 6px;-webkit-app-region:drag}
+.hd .t{font-family:"Yu Mincho","MS Mincho",Georgia,serif;font-size:21px;letter-spacing:.05em}
+.hd .t small{display:block;font-family:"Segoe UI",sans-serif;font-size:9.5px;letter-spacing:.32em;color:#c8452f;margin-top:2px}
+.hd .r{display:flex;gap:8px;align-items:center;-webkit-app-region:no-drag}
+.wake{display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.1em;color:#5d4f45;cursor:pointer;padding:4px 8px;border-radius:8px}
+.wake:hover{background:rgba(43,36,32,.07)}
+.wake i{width:8px;height:8px;border-radius:50%;background:#b8ab9b}.wake.on i{background:#c8452f;box-shadow:0 0 0 4px rgba(200,69,47,.18)}
+.x{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#8a7766;font-size:16px}.x:hover{background:rgba(43,36,32,.1);color:#2b2420}
+.body{flex:1;overflow-y:auto;padding:0 22px 10px}
+.body::-webkit-scrollbar{width:6px}.body::-webkit-scrollbar-thumb{background:rgba(43,36,32,.2);border-radius:3px}
+.sec{margin-top:16px}
+.lab{font-size:9.5px;letter-spacing:.3em;color:#8a7766;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
+.lab a{letter-spacing:.1em;cursor:pointer;color:#8c2f2f}
+.say{font-family:"Yu Mincho",Georgia,serif;font-size:15px;line-height:1.45;padding:10px 12px;background:rgba(43,36,32,.06);border-left:3px solid #2b2420;user-select:text}
+.empty{font-size:12.5px;color:#8a7766;font-style:italic}
+.step{display:flex;align-items:center;gap:9px;font-size:13px;padding:6px 0;border-bottom:1px dashed rgba(43,36,32,.18)}
+.step b{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;color:#f6eedb;background:#b8ab9b;flex:none}
+.step.ok b{background:#2b2420}.step.bad b{background:#8c2f2f}.step.run b{background:#c8452f;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.step span{flex:1}.step em{font-style:normal;color:#8a7766;font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reply{font-family:"Yu Mincho",Georgia,serif;font-size:14px;line-height:1.5;color:#3a2f28;margin-top:9px;font-style:italic;user-select:text}
+.row{display:flex;align-items:center;gap:11px;padding:4px 0}
+.disc{width:36px;height:36px;border-radius:6px;background:linear-gradient(135deg,#3b2b4a,#c8452f);flex:none;display:grid;place-items:center;color:#f6eedb;font-family:"Yu Mincho",serif}
+.np{flex:1;min-width:0}.np .n{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.np .s{font-size:11px;color:#8a7766}
+.ctl{display:flex;gap:2px}.ctl span{width:26px;height:26px;display:grid;place-items:center;border-radius:6px;cursor:pointer;font-size:12px}.ctl span:hover{background:rgba(43,36,32,.1)}
+.timer{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;font-size:13px}
+.timer strong{font-family:Georgia,serif;font-size:19px;font-weight:normal}
+.timer .del,.mem .del{opacity:0;cursor:pointer;color:#8c2f2f;margin-left:8px;font-size:12px}.timer:hover .del,.mem:hover .del{opacity:1}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.st{font-size:10.5px;color:#5d4f45}.st div{font-size:18px;color:#2b2420;font-family:Georgia,serif;margin:2px 0 5px}
+.bar{height:5px;background:rgba(43,36,32,.12);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:#2b2420;transition:width .6s}
+.mem{display:flex;justify-content:space-between;font-size:12.5px;color:#4a3d34;padding:4px 0}
+.mem span:before{content:"記 ";color:#c8452f}
+.watch{font-size:12px;color:#5d4f45;padding:3px 0}.watch:before{content:"見 ";color:#c8452f}
+.ask{padding:10px 22px 26px;-webkit-app-region:no-drag}
+.ask input{width:100%;border:1px solid rgba(43,36,32,.25);background:rgba(255,255,255,.55);border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px;color:#2b2420;outline:none}
+.ask input:focus{border-color:#c8452f;background:#fff}
+.add{display:none;gap:6px;margin-top:6px}.add.show{display:flex}
+.add input{flex:1;min-width:0;border:1px solid rgba(43,36,32,.25);border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px;background:rgba(255,255,255,.6)}
+.add input.m{flex:0 0 60px}
+.add button{border:0;border-radius:8px;background:#c8452f;color:#fff;padding:0 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.seal{position:absolute;right:18px;bottom:76px;width:38px;height:38px;border:2px solid #c8452f;color:#c8452f;border-radius:4px;display:grid;place-items:center;font-family:"Yu Mincho",serif;font-size:17px;transform:rotate(-6deg);opacity:.5;pointer-events:none}
+</style></head>
+<body>
+<div class="rod t"></div><div class="rod b"></div>
+<div class="scroll">
+ <div class="hd"><div class="t">巻 The Scroll<small>SENSEI · MIND</small></div>
+  <div class="r"><div class="wake" id="wake" title="Click to turn “Hey Sensei” on or off"><i></i><span id="wakeTxt">“HEY SENSEI” OFF</span></div><div class="x" id="close" title="Close (Esc)">×</div></div></div>
+ <div class="body">
+  <div class="sec"><div class="lab"><span>YOU SAID</span><span id="when"></span></div><div class="say" id="said"><span class="empty">Say “Hey Sensei”, press your talk hotkey, or type below.</span></div></div>
+  <div class="sec" id="doingSec" style="display:none"><div class="lab"><span>SENSEI IS DOING</span><span id="nsteps"></span></div><div id="steps"></div><div class="reply" id="reply"></div></div>
+  <div class="sec"><div class="lab"><span>NOW PLAYING</span><span class="ctl"><span data-m="previous" title="Previous">⏮</span><span data-m="play_pause" title="Play / pause">⏯</span><span data-m="next" title="Next">⏭</span><span data-m="mute" title="Mute">🔇</span></span></div>
+   <div class="row"><div class="disc" id="disc">音</div><div class="np"><div class="n" id="npT">Nothing playing</div><div class="s" id="npS">Spotify · YouTube · YouTube Music · SoundCloud</div></div></div></div>
+  <div class="sec"><div class="lab"><span>TIMERS</span><a id="addT">+ add</a></div><div id="timers"></div>
+   <div class="add" id="addBox"><input id="tLabel" placeholder="Stretch break"><input class="m" id="tMin" placeholder="min" type="number" min="1" value="20"><button id="tGo">Set</button></div>
+   <div id="watchers"></div></div>
+  <div class="sec"><div class="lab"><span>YOUR MACHINE</span><span>live</span></div>
+   <div class="grid"><div class="st">CPU<div id="cpu">–</div><div class="bar"><i id="cpuB" style="width:0"></i></div></div>
+    <div class="st">GPU<div id="gpu">–</div><div class="bar"><i id="gpuB" style="width:0"></i></div></div>
+    <div class="st">RAM<div id="ram">–</div><div class="bar"><i id="ramB" style="width:0"></i></div></div></div></div>
+  <div class="sec"><div class="lab"><span>SENSEI REMEMBERS</span><span id="nmem">0</span></div><div id="mem"></div></div>
+ </div>
+ <div class="ask"><input id="ask" placeholder="Ask Sensei, or tell him to do something…" autocomplete="off"></div>
+</div>
+<script>
+const S = window.sensei || { send(){}, invoke: async () => null, on(){} };
+const $ = s => document.querySelector(s);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const hm = t => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+let settings = {}, timers = [], steps = [];
+
+function renderWake(){ const on = !!settings.wakeWord; $("#wake").classList.toggle("on", on); $("#wakeTxt").textContent = on ? "“HEY SENSEI” ON" : "“HEY SENSEI” OFF"; }
+$("#wake").onclick = async () => { settings = await S.invoke("setSetting", "wakeWord", !settings.wakeWord) || settings; renderWake(); };
+$("#close").onclick = () => S.send("scroll", false);
+addEventListener("keydown", e => { if (e.key === "Escape") S.send("scroll", false); });
+
+/* what he heard and did */
+function renderSteps(){ $("#doingSec").style.display = steps.length || $("#reply").textContent ? "" : "none"; $("#nsteps").textContent = steps.length ? steps.length + (steps.length === 1 ? " step" : " steps") : "";
+  $("#steps").innerHTML = steps.map(s => `<div class="step ${s.st}"><b>${s.st === "ok" ? "✓" : s.st === "bad" ? "!" : "…"}</b><span>${esc(s.label)}</span><em title="${esc(s.note || "")}">${esc(s.note || "")}</em></div>`).join(""); }
+let planBase = 0;
+function onAgent(ev){
+  if (ev.type === "heard") { $("#said").textContent = "“" + ev.text + "”"; $("#when").textContent = hm(ev.t); steps = []; planBase = 0; $("#reply").textContent = ""; }
+  else if (ev.type === "plan") { planBase = steps.length; ev.steps.forEach(l => steps.push({ label: l, st: "run" })); }
+  else if (ev.type === "step") { const s = steps[planBase + ev.i]; if (s) { s.st = ev.ok ? "ok" : "bad"; s.note = ev.note; } }
+  else if (ev.type === "reply") { $("#reply").textContent = ev.text; steps.forEach(s => { if (s.st === "run") s.st = "ok"; }); }
+  else if (ev.type === "timer" || ev.type === "watch") { steps.push({ label: (ev.type === "timer" ? "Timer: " : "Saw: ") + ev.text, st: "ok" }); }
+  renderSteps(); }
+S.on("agent", onAgent);
+
+/* timers */
+function renderTimers(){ const now = Date.now();
+  $("#timers").innerHTML = timers.length ? timers.map(t => { const left = t.at - now; const show = left < 3600e3 ? `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}` : hm(t.at);
+    return `<div class="timer"><span>${esc(t.label)}<span class="del" data-id="${t.id}">cancel</span></span><strong>${show}</strong></div>`; }).join("") : `<div class="empty">No timers. “Hey Sensei, remind me to stretch in 20 minutes.”</div>`; }
+$("#timers").onclick = async e => { const id = e.target.dataset.id; if (id) { timers = await S.invoke("timers:cancel", id) || []; renderTimers(); } };
+$("#addT").onclick = () => { $("#addBox").classList.toggle("show"); $("#tLabel").focus(); };
+$("#tGo").onclick = async () => { timers = await S.invoke("timers:add", $("#tLabel").value || "Timer", +$("#tMin").value || 20) || timers; $("#addBox").classList.remove("show"); $("#tLabel").value = ""; renderTimers(); };
+$("#tLabel").onkeydown = e => { if (e.key === "Enter") $("#tGo").click(); };
+S.on("timers", t => { timers = t || []; renderTimers(); });
+setInterval(renderTimers, 1000);
+S.on("watchers", w => { $("#watchers").innerHTML = (w || []).map(x => `<div class="watch">When ${esc(x)} opens…</div>`).join(""); });
+
+/* machine + now playing */
+function onStats(s){ if (!s) return;
+  $("#cpu").textContent = s.cpu + "%"; $("#cpuB").style.width = s.cpu + "%";
+  $("#gpu").textContent = s.gpu == null ? "–" : s.gpu + "%"; $("#gpuB").style.width = (s.gpu || 0) + "%";
+  $("#ram").textContent = `${Math.round(s.ramUsed)}/${s.ramTotal}`; $("#ramB").style.width = Math.round(s.ramUsed / s.ramTotal * 100) + "%";
+  if (s.playing) { $("#npT").textContent = s.playing.title; $("#npS").textContent = s.playing.source; $("#disc").textContent = "♪"; }
+  else { $("#npT").textContent = "Nothing playing"; $("#npS").textContent = "Spotify · YouTube · YouTube Music · SoundCloud"; $("#disc").textContent = "音"; } }
+S.on("stats", onStats);
+document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => S.invoke("tool", "media", { action: b.dataset.m }));
+
+/* memory */
+function renderMem(m){ m = m || []; $("#nmem").textContent = m.length;
+  $("#mem").innerHTML = m.length ? m.map((x, i) => `<div class="mem"><span>${esc(x.fact)}</span><span class="del" data-i="${i}">forget</span></div>`).join("") : `<div class="empty">Nothing yet. “Hey Sensei, remember I like music at 30% while I play.”</div>`; }
+$("#mem").onclick = async e => { const i = e.target.dataset.i; if (i != null) renderMem(await S.invoke("memory:remove", +i)); };
+S.on("memory", renderMem);
+
+/* typing to Sensei */
+$("#ask").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { S.send("agent:ask", e.target.value.trim()); e.target.value = ""; } };
+
+S.on("settings", s => { if (s) { settings = s; renderWake(); } });
+(async () => {
+  settings = await S.invoke("settings") || {}; renderWake();
+  timers = await S.invoke("timers:list") || []; renderTimers();
+  renderMem(await S.invoke("memory:list"));
+  (await S.invoke("agent:log") || []).forEach(onAgent);
+  onStats(await S.invoke("stats"));
+})();
+</script>
+</body></html>

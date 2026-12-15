@@ -17,15 +17,16 @@ module.exports = function core(ctx) {
   /* ================= settings ================= */
   const SETTINGS = path.join(UD, 'settings.json');
   const DEFAULTS = { customFolders: [], overlay: 'swim', voice: true, voiceEngine: 'classic', voiceModel: 'ghost', voiceVolume: .9, echo: .55, autostart: true, sens: 16,
-    alwaysOnTop: true, monitors: 'main', gardenUnloadMin: 15, token: null,
-    hotkeys: { palette: 'Control+Shift+Space', summon: 'Control+Alt+S', listen: 'Control+Alt+Space', hide: 'Control+Shift+H', garden: 'Control+Shift+G' } };
+    alwaysOnTop: true, monitors: 'main', gardenUnloadMin: 15, token: null, wakeWord: false, followUp: true,
+    hotkeys: { palette: 'Control+Shift+Space', summon: 'Control+Alt+S', listen: 'Control+Alt+Space', hide: 'Control+Shift+H', garden: 'Control+Shift+G', scroll: 'Control+Alt+K' } };
   let settings = { ...DEFAULTS };
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(SETTINGS, 'utf8')) }; } catch (e) {}
   settings.hotkeys = { ...DEFAULTS.hotkeys, ...(settings.hotkeys || {}) };
   if (!settings.token) settings.token = crypto.randomBytes(8).toString('hex');
   const saveSettings = () => { try { fs.writeFileSync(SETTINGS, JSON.stringify(settings, null, 2)); } catch (e) {} };
   saveSettings();
-  const publicSettings = () => ({ ...settings, token: undefined, version: app.getVersion(), web: (readManifest(webDir()) || {}).version, voiceReady: voiceReady(), earsReady: earsReady() });
+  const publicSettings = () => ({ ...settings, token: undefined, version: app.getVersion(), web: (readManifest(webDir()) || {}).version, voiceReady: voiceReady(), earsReady: earsReady(), wakeReady: !!(mindApi && mindApi.wakeReady()) });
+  let mindApi = null;
   function broadcast(ch, data) { BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed()) w.webContents.send(ch, data); }); }
 
   // microphone for Sensei's ears (local pages only)
@@ -302,6 +303,7 @@ module.exports = function core(ctx) {
   function reloadUI() {
     [[overlay, 'overlay.html'], [palette, 'palette.html'], [pairWin, 'pair.html'], [setWin, 'settings.html'], [ptrWin, 'pointer.html']].forEach(([w, f]) => { if (w && !w.isDestroyed()) w.loadFile(webPath(f)); });
     if (garden && !garden.isDestroyed() && !garden.isVisible()) { garden.destroy(); garden = null; }
+    if (mindApi) mindApi.reloadScroll();
   }
 
   /* ================= launcher catalog ================= */
@@ -470,13 +472,14 @@ module.exports = function core(ctx) {
   ipcMain.handle('removeFolder', async (e, p) => { settings.customFolders = settings.customFolders.filter(x => x !== p); saveSettings(); await rescan(); broadcast('settings', publicSettings()); return settings.customFolders; });
   ipcMain.handle('settings', () => publicSettings());
   ipcMain.handle('setSetting', (e, k, v) => {
-    if (!['overlay', 'voice', 'voiceEngine', 'voiceModel', 'voiceVolume', 'echo', 'autostart', 'sens', 'alwaysOnTop', 'monitors', 'gardenUnloadMin'].includes(k)) return publicSettings();
+    if (!['overlay', 'voice', 'voiceEngine', 'voiceModel', 'voiceVolume', 'echo', 'autostart', 'sens', 'alwaysOnTop', 'monitors', 'gardenUnloadMin', 'wakeWord', 'followUp'].includes(k)) return publicSettings();
     settings[k] = v; saveSettings();
     if (k === 'overlay') applyOverlayMode();
     if (k === 'autostart') app.setLoginItemSettings({ openAtLogin: !!v });
     if (k === 'alwaysOnTop') applyOnTop();
     if (k === 'monitors') applyMonitors();
     if (k === 'voiceModel' || (k === 'voiceEngine' && v === 'ghost')) ensureVoice();
+    if (k === 'wakeWord' && v && mindApi) mindApi.ensureWake();
     buildTray(); broadcast('settings', publicSettings()); return publicSettings();
   });
   ipcMain.handle('pairInfo', async () => { const url = remoteURL(); return { url, ip: lanIP(), port: PORT, qr: await QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#2b2420', light: '#f4ecd8' } }), connected: remotes.size }; });
@@ -505,6 +508,7 @@ module.exports = function core(ctx) {
       { label: `Open the Garden   ${hk('garden')}`, click: openGarden },
       { label: `Bring Sensei here   ${hk('summon')}`, click: summon },
       { label: `Search & launch…   ${hk('palette')}`, click: () => togglePalette(true) },
+      { label: `Open the Scroll   ${hk('scroll')}`, click: () => mindApi && mindApi.toggleScroll(true) },
       { label: `Talk to Sensei   ${hk('listen')}`, click: () => overlay && overlay.webContents.send('listen', { from: 'tray' }) },
       { label: 'Connect phone remote', click: openPair },
       { label: 'Settings', click: openSettings },
@@ -526,6 +530,11 @@ module.exports = function core(ctx) {
   }
 
   /* ================= boot ================= */
+  // Sensei's hands, memory, timers, wake word and the Scroll. NOTE: the shell only restarts the app when core.js changes,
+  // so any change to mind.js must ship with a change to core.js too (bump MIND_REV).
+  const MIND_REV = 1;
+  try { mindApi = require(path.join(__dirname, 'mind.js'))({ electron, app, ipcMain, broadcast, log, webPath, PRELOAD, settings, saveSettings, publicSettings, psRun, launchItem,
+    getOverlay: () => overlay, EARS_DIR, whisperExe, ensureEars, download, say, rev: MIND_REV }); } catch (e) { log('mind.js failed to load', e); }
   createOverlay(); createPalette(); buildTray(); psStart(); startServer(); rescan();
   setTimeout(brainWatch, 1200); setInterval(brainWatch, 40000);
   app.setLoginItemSettings({ openAtLogin: !!settings.autostart });
@@ -534,7 +543,8 @@ module.exports = function core(ctx) {
     summon,
     listen: () => { summon(); overlay && overlay.webContents.send('listen', { from: 'hotkey' }); },
     hide: () => { settings.overlay = settings.overlay === 'hidden' ? 'swim' : 'hidden'; saveSettings(); applyOverlayMode(); buildTray(); },
-    garden: openGarden
+    garden: openGarden,
+    scroll: () => mindApi && mindApi.toggleScroll()
   };
   function registerHotkeys() {
     globalShortcut.unregisterAll(); const failed = [];

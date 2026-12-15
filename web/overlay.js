@@ -1,6 +1,8 @@
 import { visitorHit, startVisit } from "./visitor.js";
 import * as THREE from "./vendor/three.module.min.js";
 import { buildSensei } from "./sensei-model.js";
+import { createAgent } from "./agent.js";
+import { createWake } from "./wake.js";
 const S = window.sensei || { send(){}, invoke: async()=>({}), on(){} };
 const $ = s => document.querySelector(s);
 const CX = 230, CY = 300;                       // where Sensei sits inside his little window
@@ -15,7 +17,7 @@ const sensei = buildSensei(THREE); scene.add(sensei.root); sensei.root.scale.set
 
 let settings = (await S.invoke("settings")) || {};
 let mode = settings.overlay || "swim";
-S.on("settings", s => { if (s) { settings = s; } });
+S.on("settings", s => { if (s) { settings = s; syncWake(); } });
 let L = { origin: { x: 0, y: 0 }, rects: [{ x: 0, y: 0, w: screen.availWidth, h: screen.availHeight }], primary: { x: 0, y: 0, w: screen.availWidth, h: screen.availHeight } };
 let placed = false;
 const pos = { x: screen.availWidth - 220, y: screen.availHeight - 150 }, target = { ...pos };
@@ -51,21 +53,29 @@ document.querySelectorAll(".mbtn").forEach(b => b.addEventListener("click", () =
   else if (a === "garden") { say("I will meet you by the pond.", 3500); S.send("open", "garden"); }
   else if (a === "palette") S.send("open", "palette");
   else if (a === "settings") S.send("open", "settings");
+  else if (a === "scroll") S.send("scroll");
   else if (a === "friend") { say("I'll send a friend over.", 3000); setTimeout(() => startVisit(), 1200); }
   else if (a === "mode") { mode = mode === "rest" ? "swim" : "rest"; modeLbl(); S.invoke("setSetting", "overlay", mode); pickTarget(); say(mode === "rest" ? "I will rest here. Call if you need me." : "Ah. Time to stretch the fins.", 3500); }
 }));
 
 /* ---------- speech ---------- */
 let bubbleT = 0; const pick = a => a[Math.floor(Math.random() * a.length)];
-function say(text, ms = 7000, aloud = false){
+let fromVoice = false;
+function say(text, ms = 7000, aloud = false, opts = {}){
   $("#btxt").textContent = text; $("#bar").style.display = "none"; $("#bubble").classList.add("show"); bubbleT = clock + ms / 1000;
-  if (aloud && window.senseiVoice) senseiVoice.speak(text, { onstart: () => talking = true, onend: () => talking = false });
+  const after = () => { if (opts.followup || (opts.followup !== false && opts.reply && fromVoice && settings.followUp !== false)) followUp(); };
+  if (aloud && window.senseiVoice && settings.voice !== false) senseiVoice.speak(text, { onstart: () => talking = true, onend: () => { talking = false; after(); } });
+  else if (opts.reply) setTimeout(after, 600);
 }
+// after he answers a spoken request, keep the ears open for a moment so Gabriel can reply without his name
+function followUp(){ if (wake && wake.on) wake.follow(8000); else if (fromVoice) listen({ quiet: true, window: 5 }); }
 S.on("say", d => {
   if (d.kind === "launch") say(pick([`${d.name}. Go well. Remember to blink.`, `Ah, ${d.name}. I will watch from up here.`, `${d.name}. Play with a calm mind.`]), 5000, true);
   else if (d.kind === "update") say("I have learned something new while you were away. " + (d.text || ""), 9000, true);
+  else if (d.kind === "speak") { summon(); say(d.text, 9000, true); }
   else if (d.text) say(d.text, d.kind === "setup" ? 15000 : 9000);
 });
+S.on("ask-text", t => { fromVoice = false; summon(); act(t); });
 S.on("setup-progress", p => { $("#bar").style.display = "block"; $("#barI").style.width = Math.round(p.p * 100) + "%"; bubbleT = clock + 15; $("#bubble").classList.add("show"); });
 const WISDOM = ["Still water reflects the moon. Rest your eyes a moment.", "The koi does not hurry the current. It reads it.", "A bow that is always drawn will break. Stretch your back, my student.", "Drink some water. Ghosts cannot, so do it for both of us."];
 const hr = new Date().getHours();
@@ -77,10 +87,13 @@ S.on("remote", r => { if (r.connected) say("Ah, the phone remote. Point it at me
 
 /* ---------- ears: listen, transcribe on your PC, then act ---------- */
 let rec = null;
-async function listen(){
+let listenOpts = {};
+async function listen(opts = {}){
   if (listening) { stopListening(); return; }
+  if (talking && window.senseiVoice) { senseiVoice.stop(); talking = false; }
+  listenOpts = opts;
   if (!(await S.invoke("ears:ready"))) { say("Let me open my ears first. This happens only once…", 15000); const r = await S.invoke("voice:setup"); if (!r || !r.ears) { say("My ears would not open" + (r && r.error ? ": " + r.error : ".") + " Settings → Voice commands → Show log has the details.", 12000); return; } }
-  listening = true; $("#ring").classList.add("on"); say("…I am listening.", 20000);
+  listening = true; $("#ring").classList.add("on"); if (!opts.quiet) say("…I am listening.", 20000);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     const ac = new AudioContext(); const src = ac.createMediaStreamSource(stream); const proc = ac.createScriptProcessor(2048, 1, 1); const chunks = [];
@@ -90,7 +103,7 @@ async function listen(){
       if (n < 6) floor = Math.max(floor, rms * .9); else if (!spoke) floor = floor * .97 + rms * .03;
       const thr = Math.max(.012, floor * 2.8);
       if (rms > thr) { speechT += dt; if (speechT > .12) spoke = true; quietFor = 0; } else { quietFor += dt; }
-      const el = (performance.now() - t0) / 1000; if ((spoke && quietFor > .95) || el > 12 || (!spoke && el > 6)) stopListening(); };
+      const el = (performance.now() - t0) / 1000; if ((spoke && quietFor > .95) || el > 12 || (!spoke && el > (listenOpts.window || 6))) stopListening(); };
     src.connect(proc); proc.connect(ac.destination);
     rec = { stream, ac, proc, chunks, rate: ac.sampleRate, spoke: () => spoke };
   } catch (e) { listening = false; $("#ring").classList.remove("on"); say("I cannot hear you. Is a microphone connected?", 6000); }
@@ -99,7 +112,7 @@ async function stopListening(){
   listening = false; $("#ring").classList.remove("on");
   if (!rec) return; const r = rec; rec = null;
   try { r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ac.close(); } catch (e) {}
-  if (!r.spoke()) { say("…only silence. That is also an answer.", 4000); return; }
+  if (!r.spoke()) { if (!listenOpts.quiet) say("…only silence. That is also an answer.", 4000); return; }
   const len = r.chunks.reduce((n, c) => n + c.length, 0), all = new Float32Array(len); let o = 0; r.chunks.forEach(c => { all.set(c, o); o += c.length; });
   await hear(all, r.rate);
 }
@@ -116,7 +129,7 @@ let vocab = "";
 async function buildVocab(){ try { catalog = catalog || await S.invoke("catalog"); } catch (e) {} const names = (catalog || []).filter(g => g.type !== "app").slice(0, 60).map(g => g.name);
   vocab = "Sensei, open, launch, play, YouTube, Steam, garden, settings, volume up, volume down, pause, next song, come here, " + names.join(", "); }
 async function hear(samples, rate){
-  say("Hm…", 20000);
+  fromVoice = true; say("Hm…", 20000);
   if (!vocab) await buildVocab();
   const pcm = prep(samples, rate); const text = await S.invoke("ears:transcribe", toWav16k(pcm, 16000), vocab);
   const clean = String(text || "").replace(/\s+/g, " ").trim();
@@ -149,6 +162,8 @@ const FILL = /\b(please|for me|can you|could you|would you|i want to|i wanna|let
 async function act(raw){
   const t = norm(raw).replace(/^(hey|okay|ok|hi|yo)\s+/, "").replace(/^(sensei|sense a|sensay|sense eye|sen say)\s*/, "").trim();
   const q0 = t.replace(FILL, " ").replace(/\s+/g, " ").trim(); let m;
+  // more than one thing at once ("open X and play Y", timers, memory, "when…"): straight to the mind
+  if (/\b(and|then|also|after|when|while|remind|timer|remember|forget|screen|window|clipboard|copy)\b|,/.test(q0) && q0.split(" ").length > 3) return agent.run(raw);
   if ((m = q0.match(/^(?:open|launch|start|run|boot|fire up|load)\s+(?:up\s+)?(.+)$/)) || (m = q0.match(/^(?:play)\s+(.+)$/))) {
     const q = m[1].replace(/^(the|my|some)\s+/, "").replace(/\s+on (steam|my pc|the computer)$/, "");
     if (/^(the )?garden$/.test(q)) { say("Come. The pond is waiting.", 4000, true); return S.send("open", "garden"); }
@@ -158,8 +173,8 @@ async function act(raw){
     const g = await findApp(q); if (g) { say(`Opening ${g.name}.`, 3500, true); S.send("launch", g); return; }
     const site = siteFor(q); if (site) { say(`Opening ${q.replace(/\b\w/g, c => c.toUpperCase())}.`, 3500, true); return S.send("openExternal", site); }
     if (/^play/.test(q0)) { say(`Playing ${q}.`, 4000, true); return S.send("openExternal", "https://music.youtube.com/search?q=" + encodeURIComponent(q)); }
-    // not a game and not a site I know: take him to the best match on the web
-    say(`I could not find ${q} on your PC, so I will find it on the web.`, 4500, true); return S.send("openExternal", "https://duckduckgo.com/?q=" + encodeURIComponent("! " + q));
+    // not a game and not a site I know: let the mind work out what he meant
+    return agent.run(raw);
   }
   if ((m = q0.match(/^(?:search\s+)?youtube\s+(?:for\s+)?(.+)$/)) || (m = q0.match(/^(?:watch|search for|look up)\s+(.+?)(?:\s+on youtube)?$/))) { say(`Searching YouTube for ${m[1]}.`, 4000, true); return S.send("openExternal", "https://www.youtube.com/results?search_query=" + encodeURIComponent(m[1])); }
   if (/\b(volume up|louder|turn it up|turn up)\b/.test(t)) { for (let i = 0; i < 5; i++) S.send("key", "plus"); return say("Louder.", 2000); }
@@ -172,29 +187,28 @@ async function act(raw){
   if (/^(come here|come back|swim|follow)/.test(t)) { summon(); return say("Here I am.", 2500, true); }
   if (/what time is it|what's the time|whats the time/.test(t)) { const d = new Date(); return say(`It is ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Time flows like the stream. Do not chase it.`, 6000, true); }
   if (/^(connect (my )?phone|remote)$/.test(t)) return S.send("open", "pair");
-  // not a known phrase: let the mind decide whether it was a command or a question
-  if (/\b(open|launch|start|play|run|put on|youtube|music|song|volume|skip)\b/.test(t)) { if (await route(raw)) return; }
-  return ask(raw);
+  if (/^(open|show)( the)? scroll$/.test(t)) { S.send("scroll", true); return; }
+  // not a simple phrase: Sensei's mind plans it (multi-step, windows, timers, memory, looking at the screen…)
+  return agent.run(raw);
 }
-async function route(raw){ try { say("Hm…", 15000); const sample = await window.claude.use("sample"); catalog = catalog || await S.invoke("catalog");
-    const names = catalog.filter(g => g.type !== "app").slice(0, 80).map(g => g.name).join(" | ");
-    const v = await Promise.race([sample.json(`A voice command was transcribed (it may contain mishearings): "${raw}". Installed games: ${names}. Decide what the user wants. Return JSON {"action":"launch"|"youtube"|"music"|"volume_up"|"volume_down"|"pause"|"next"|"garden"|"none","query":"game name exactly as listed, or search words"}.`, { modelTier: "quick", cache: false }), new Promise((_, r) => setTimeout(() => r(new Error("slow")), 9000))]);
-    if (!v || v.action === "none") return false;
-    if (v.action === "launch") { const g = await findApp(v.query || ""); if (g) { say(`Opening ${g.name}.`, 3500, true); S.send("launch", g); return true; } return false; }
-    if (v.action === "youtube") { S.send("openExternal", "https://www.youtube.com/results?search_query=" + encodeURIComponent(v.query || "")); say(`Searching YouTube for ${v.query}.`, 4000, true); return true; }
-    if (v.action === "music") { S.send("openExternal", "https://music.youtube.com/search?q=" + encodeURIComponent(v.query || "")); say(`Playing ${v.query}.`, 4000, true); return true; }
-    if (v.action === "volume_up") { for (let i = 0; i < 5; i++) S.send("key", "plus"); return true; } if (v.action === "volume_down") { for (let i = 0; i < 5; i++) S.send("key", "minus"); return true; }
-    if (v.action === "pause") { S.send("key", "one"); return true; } if (v.action === "next") { S.send("key", "next"); return true; } if (v.action === "garden") { S.send("open", "garden"); return true; }
-  } catch (e) {} return false; }
-async function ask(q){
-  say("…", 30000);
-  try {
-    const sample = await window.claude.use("sample");
-    const prompt = `You are Sensei Hakuun (白雲), a ghost-koi sensei: a calm, warm, gently mischievous old master who speaks like a temple monk, in short measured sentences with images of water, stone and wind. You float on Gabriel's Windows desktop as his companion. He just said aloud to you: "${q}". It is ${new Date().toLocaleString()}. Answer in 1–3 short sentences meant to be spoken aloud. Be accurate and honest; if you do not know, say so. Plain text only.`;
-    const r = await Promise.race([sample(prompt, { onText: ({ text }) => { $("#btxt").textContent = text; } }), new Promise((_, rj) => setTimeout(() => rj({ code: "slow" }), 40000))]);
-    say(r.text.trim(), 14000, true);
-  } catch (e) { say(e && (e.code === "mind_asleep" || e.code === "slow" || e.code === "unavailable") ? "My mind is asleep. Open Settings → Sensei's mind and press Sign in, once. Commands like “open YouTube” still work without it." : "…the wind took my thoughts. Ask once more.", 10000, true); }
+/* ---------- the agent and the wake word ---------- */
+const agent = createAgent({ S, findApp, siteFor,
+  say: (text, ms, aloud, opts = {}) => say(text, ms, aloud, { reply: true, ...opts }),
+  catalogNames: async () => { try { catalog = catalog || await S.invoke("catalog"); } catch (e) {} return (catalog || []).filter(g => g.type !== "app").slice(0, 80).map(g => g.name).join(" | ") || "unknown"; },
+  setThinking: on => $("#ring").classList.toggle("think", on) });
+let wake = null;
+function syncWake(){
+  const want = !!settings.wakeWord;
+  if (want && !wake) { wake = createWake({ S,
+      onCommand: t => { fromVoice = true; summon(); $("#btxt").textContent = "“" + t + "”"; act(t); },
+      onWakeOnly: () => { summon(); fromVoice = true; say(pick(["Yes?", "Hm?", "I am listening.", "Speak, my student."]), 4000, true, { followup: true }); },
+      onInterrupt: () => { if (window.senseiVoice) senseiVoice.stop(); talking = false; },
+      isTalking: () => talking, isListening: () => listening,
+      setRing: on => $("#ring").classList.toggle("follow", on) });
+    wake.start(); }
+  else if (!want && wake) { wake.stop(); wake = null; }
 }
+syncWake();
 
 /* ---------- loop: full frame rate while moving/talking, 30 fps when idle; only a 460px square is drawn ---------- */
 let acc = 0, bobY = 0, lastHit = "";
