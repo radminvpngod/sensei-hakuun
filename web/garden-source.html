@@ -4505,6 +4505,56 @@ addEventListener("mousedown",e=>{ if(!(PL.locked||document.pointerLockElement)||
 addEventListener("contextmenu",e=>{ if(PL.locked||document.pointerLockElement) e.preventDefault(); });
 addEventListener("keydown",e=>{ if(e.code==="KeyX"&&!e.repeat&&document.activeElement!==$("#inp")) cbAttack(e.shiftKey); });
 
+
+/* ===================== v80: onibi wisps (ranged ink-fire spirits) + boss pieces ===================== */
+const WSP={list:[],orbs:[]};
+function wispMake(x,z,summoned=false){ const g=new THREE.Group(); const core=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),new THREE.MeshToonMaterial({color:"#1b1424",gradientMap:gm,emissive:new THREE.Color("#3a1450")})); g.add(core);
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(.3,.9,12,1,true),new THREE.MeshBasicMaterial({color:"#8a3ad0",transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide})); flame.position.y=.42; g.add(flame);
+  const halo=new THREE.Mesh(new THREE.SphereGeometry(.42,16,12),new THREE.MeshBasicMaterial({color:"#6a2aa0",transparent:true,opacity:.18,depthWrite:false})); g.add(halo);
+  const em=new THREE.MeshBasicMaterial({color:"#ff3a3a"}); for(const ex of[-.09,.09]){ const e=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),em); e.position.set(ex,.04,.25); g.add(e); }
+  g.userData.keep=true; g.userData.air=true; scene.add(g);
+  const w={g,core,flame,halo,em,x,z,hx:x,hz:z,y:H(x,z)+2,vx:0,vz:0,hp:4,max:4,cool:1.5+Math.random(),charge:0,flash:0,dead:0,summoned,ph:Math.random()*6,stun:0}; WSP.list.push(w); return w; }
+function wispDie(w){ w.dead=w.summoned?999:30; w.g.visible=false; for(let i=0;i<14;i++) addInkPuff(w.x,w.y,w.z,"#6a2aa0"); thwack(false); }
+function wispFrame(dt){ const p=player.position;
+  for(const w of WSP.list){ if(w.dead>0){ w.dead-=dt; if(w.dead<=0&&!w.summoned){ w.hp=w.max; w.x=w.hx; w.z=w.hz; w.g.visible=true; } continue; }
+    w.ph+=dt; w.stun=Math.max(0,w.stun-dt); const dx=p.x-w.x, dz=p.z-w.z, dist=Math.hypot(dx,dz), home=Math.hypot(w.x-w.hx,w.z-w.hz);
+    const aggro=(dist<17||w.summoned)&&PHP.hp>0&&(home<28||w.summoned)&&zone==="world";
+    let tx=w.hx, tz=w.hz;
+    if(aggro){ const want=7.5, k=(dist-want)/Math.max(dist,.01); tx=w.x+dx*k+Math.cos(w.ph*.7)*dz/Math.max(dist,1)*2.5; tz=w.z+dz*k-Math.cos(w.ph*.7)*dx/Math.max(dist,1)*2.5;
+      if(w.stun<=0){ w.cool-=dt; if(w.cool<=0&&w.charge<=0) w.charge=.01; if(w.charge>0){ w.charge+=dt; if(w.charge>.7){ w.charge=0; w.cool=2.4+Math.random()*1.2; orbFire(w); } } } }
+    w.vx+=((tx-w.x)*1.6-w.vx)*Math.min(1,dt*2.5); w.vz+=((tz-w.z)*1.6-w.vz)*Math.min(1,dt*2.5); const sp=Math.hypot(w.vx,w.vz); if(sp>5){ w.vx*=5/sp; w.vz*=5/sp; }
+    w.x+=w.vx*dt; w.z+=w.vz*dt; w.y+=((H(w.x,w.z)+1.9+Math.sin(w.ph*2)*.25)-w.y)*Math.min(1,dt*3);
+    w.g.position.set(w.x,w.y,w.z); w.g.rotation.y=Math.atan2(dx,dz); const sw=w.charge>0?1+w.charge*.9:1; w.halo.scale.setScalar(sw); w.halo.material.opacity=w.charge>0?.18+w.charge*.5:.18;
+    w.flame.scale.set(1,1+.15*Math.sin(w.ph*9),1); w.flash=Math.max(0,w.flash-dt); w.core.material.emissive.set(w.flash>0?"#ffffff":w.stun>0?"#202060":"#3a1450"); w.em.color.set(w.charge>.35?"#fff0e0":"#ff3a3a"); }
+  // ink orbs: dodge them, block them, or parry them straight back
+  for(let i=WSP.orbs.length-1;i>=0;i--){ const o=WSP.orbs[i]; o.t+=dt;
+    if(!o.back){ const dx=p.x-o.m.position.x, dz=p.z-o.m.position.z, dy=p.y+1.1-o.m.position.y, d=Math.hypot(dx,dz,dy)||1; o.v.lerp(_tv.set(dx/d,dy/d,dz/d).multiplyScalar(9),Math.min(1,dt*.9)); }
+    else if(o.owner&&o.owner.dead<=0){ const w=o.owner, dx=w.x-o.m.position.x, dz=w.z-o.m.position.z, dy=w.y-o.m.position.y, d=Math.hypot(dx,dz,dy)||1; o.v.set(dx/d,dy/d,dz/d).multiplyScalar(16); if(d<.6){ w.hp-=3; w.stun=1.6; w.flash=.2; if(w.hp<=0) wispDie(w); o.t=99; thwack(true); } }
+    o.m.position.addScaledVector(o.v,dt); o.m.rotation.y+=dt*8;
+    const pd=Math.hypot(p.x-o.m.position.x,p.z-o.m.position.z), py=Math.abs(p.y+1.1-o.m.position.y);
+    if(!o.back&&pd<.75&&py<1.1){ const now=performance.now()/1000;
+      if(PHP.block&&now-PHP.blockAt<.3){ o.back=true; o.t=0; CB.stop=.15; CB.imp=2; CB.lines=.25; const sp=o.m.position.clone().project(camera); CB.lx=(sp.x+1)/2; CB.ly=(1-sp.y)/2; thwack(true); toast("Parried it back!"); continue; }
+      if(ROLL.t>=0||PHP.inv>0){ /* rolled through it */ }
+      else if(PHP.block){ PHP.hp-=2; PHP.show=4; thwack(false); o.t=99; }
+      else { PHP.hp-=10; PHP.inv=.5; PHP.show=5; hurtFlash(); thwack(false); if(TSAM&&TSAM.A&&TSAM.A.hit_head){ PHP.stag=.3; tsamPlay("hit_head",0,1); } if(PHP.hp<=0) phDown(); o.t=99; } }
+    if(o.t>4||o.m.position.y<H(o.m.position.x,o.m.position.z)){ for(let k=0;k<4;k++) addInkPuff(o.m.position.x,o.m.position.y,o.m.position.z,"#3a1850"); scene.remove(o.m); WSP.orbs.splice(i,1); } } }
+function orbFire(w){ const m=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:"#140f1c"})); const h=new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),new THREE.MeshBasicMaterial({color:"#9a4ae0",transparent:true,opacity:.45,depthWrite:false})); m.add(c,h);
+  m.position.set(w.x,w.y,w.z); m.userData.keep=true; m.userData.air=true; scene.add(m); const p=player.position, dx=p.x-w.x, dz=p.z-w.z, dy=p.y+1.1-w.y, d=Math.hypot(dx,dz,dy)||1;
+  WSP.orbs.push({m,v:new THREE.Vector3(dx/d*9,dy/d*9,dz/d*9),t:0,owner:w,back:false}); try{ if(actx&&soundOn){ const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain(); o.type="sine"; o.frequency.setValueAtTime(520,t); o.frequency.exponentialRampToValueAtTime(180,t+.3); g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.32); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+.33); } }catch(e){} }
+const FX=[];
+function slamMark(){ const m=new THREE.Mesh(new THREE.RingGeometry(3.6,4.4,48),new THREE.MeshBasicMaterial({color:"#b01828",transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide})); m.rotation.x=-Math.PI/2; m.visible=false; m.userData.keep=true; m.userData.air=true; scene.add(m); SHD.mark=m; }
+function shockwave(x,z){ const m=new THREE.Mesh(new THREE.RingGeometry(.6,1,48),new THREE.MeshBasicMaterial({color:"#15111a",transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide})); m.rotation.x=-Math.PI/2; m.position.set(x,H(x,z)+.08,z); m.userData.keep=true; m.userData.air=true; scene.add(m); FX.push({m,t:0});
+  for(let i=0;i<20;i++) addInkPuff(x+Math.cos(i)*1.5,H(x,z)+.3,z+Math.sin(i)*1.5,"#2a2030"); thwack(true); }
+function fxFrame(dt){ for(let i=FX.length-1;i>=0;i--){ const f=FX[i]; f.t+=dt; f.m.scale.setScalar(1+f.t*11); f.m.material.opacity=.9*(1-f.t/.45); if(f.t>.45){ scene.remove(f.m); FX.splice(i,1); } } }
+function bossTitle(name){ let d=document.getElementById("bossTitle"); if(!d){ d=document.createElement("div"); d.id="bossTitle"; d.style.cssText="position:fixed;left:0;right:0;top:32%;text-align:center;pointer-events:none;z-index:6;font:700 46px 'Shippori Mincho','Hiragino Mincho ProN',serif;color:#1b1522;text-shadow:0 0 18px rgba(239,230,208,.95),0 0 4px #efe6d0;opacity:0;transition:opacity .8s;letter-spacing:.06em"; document.body.appendChild(d); }
+  d.innerHTML=name.replace(", ","<br><span style='font-size:24px;letter-spacing:.3em'>")+"</span>"; d.style.opacity=1; setTimeout(()=>d.style.opacity=0,2800); try{ thwack(true); }catch(e){} }
+function bossBar(e,dist){ let b=document.getElementById("bossBar"); if(!b){ b=document.createElement("div"); b.id="bossBar"; b.style.cssText="position:fixed;left:50%;bottom:92px;transform:translateX(-50%);width:min(520px,70vw);pointer-events:none;z-index:4;text-align:center;font:600 15px 'Shippori Mincho',serif;color:#efe6d0;text-shadow:0 1px 3px #000;transition:opacity .5s;opacity:0";
+    b.innerHTML="<div class=nm></div><div style='height:12px;background:rgba(20,14,26,.7);border:2px solid #15111a;border-radius:7px;margin-top:4px'><i style='display:block;height:100%;background:#a8202e;border-radius:5px;width:100%'></i></div>"; document.body.appendChild(b); }
+  const on=e.seen&&e.state!=="dead"&&dist<34&&entered; b.style.opacity=on?1:0; b.querySelector(".nm").textContent=e.name; b.querySelector("i").style.width=Math.max(0,e.hp/e.max*100)+"%"; }
+function bossDown(e){ CB.imp=6; CB.lines=.7; CB.stop=.45; toast("Kurokage's spirit is freed. Colour seeps back into the land."); for(const w of WSP.list) if(w.summoned&&w.dead<=0) wispDie(w);
+  const cols=["#e05a6a","#f2c14e","#7cc4a0","#6aa8e0","#c08ae0","#f08a4a"]; for(let i=0;i<60;i++) addInkPuff(e.x+(Math.random()-.5)*5,e.y+.5+Math.random()*3,e.z+(Math.random()-.5)*5,cols[i%cols.length]);
+  try{ store.bossKurokage=(store.bossKurokage||0)+1; save(); }catch(err){} }
+
 /* ===================== v78: shades (possessed shadow samurai that fight back), block/parry, dodge-cancel, player health ===================== */
 const SHD={list:[],buf:null,clips:null,loading:false,spawned:false,mat:null};
 const PHP={hp:100,max:100,inv:0,block:false,blockAt:-9,stag:0,bar:null,show:0};
@@ -4512,22 +4562,27 @@ async function shLoad(){ if(SHD.loading||SHD.clips) return; SHD.loading=true;
   try{ SHD.buf=await (await fetch("assets/samurai.glb")).arrayBuffer(); const ej=await (await fetch("assets/enemy_moves.json")).json(); const sj=await (await fetch("assets/sword_moves.json")).json();
     SHD.clips={}; for(const j of [...ej,...sj.filter(c=>/hit_|death/.test(c.name))]){ const cl=THREE.AnimationClip.parse({name:j.name,duration:j.duration,tracks:j.tracks}); cl.uuid=THREE.MathUtils.generateUUID(); SHD.clips[j.name]=cl; } }
   catch(e){ console.warn("[shade] load",e); } SHD.loading=false; }
-function shMake(x,z){ const {GLTFLoader}=SHD.GL; new GLTFLoader().parse(SHD.buf.slice(0),"",gl=>{ const m=gl.scene; const mats=new Map(); const bones={};
+function shMake(x,z,opt={}){ const {GLTFLoader}=SHD.GL; new GLTFLoader().parse(SHD.buf.slice(0),"",gl=>{ const m=gl.scene; const mats=new Map(); const bones={};
     m.traverse(o=>{ if(o.isBone) bones[o.name.replace("mixamorig","").replace(":","")]=o; if(!o.isMesh) return; o.frustumCulled=false; o.castShadow=true;
-      const n=(o.material.name||""); const c=/Face|Skin/.test(n)?"#3a2c48":/Scarf|Sash|Red/.test(n)?"#5a1830":/Hat/.test(n)?"#2c2236":"#221a2e";
+      const n=(o.material.name||""); const c=/Face|Skin/.test(n)?"#3a2c48":/Scarf|Sash|Red/.test(n)?(opt.boss?"#8a1424":"#5a1830"):/Hat/.test(n)?(opt.boss?"#1a1422":"#2c2236"):"#221a2e";
       o.material=new THREE.MeshToonMaterial({color:c,gradientMap:gm,emissive:new THREE.Color("#000000")}); mats.set(o.material,1); });
-    m.scale.setScalar(1.13); m.userData.keep=true; m.userData.air=true; scene.add(m);
+    m.scale.setScalar(1.13*(opt.boss?1.6:1)); m.userData.keep=true; m.userData.air=true; scene.add(m);
     const mixer=new THREE.AnimationMixer(m); const A={}; for(const k in SHD.clips){ const a=mixer.clipAction(SHD.clips[k]); a.setEffectiveWeight(0); a.play(); if(/m_die|m_swipe|hit_|death|m_jump|m_roar/.test(k)){ a.setLoop(THREE.LoopOnce); a.clampWhenFinished=true; } A[k]=a; }
-    const eyeM=new THREE.MeshBasicMaterial({color:"#ff2a2a"}); const eyes=[0,1].map(()=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),eyeM); e.userData.keep=true; e.userData.air=true; scene.add(e); return e; });
+    const eyeM=new THREE.MeshBasicMaterial({color:"#ff2a2a"}); const eyes=[0,1].map(()=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(opt.boss?.06:.035,8,6),eyeM); e.userData.keep=true; e.userData.air=true; scene.add(e); return e; });
     const bar=document.createElement("div"); bar.className="shBar"; bar.innerHTML="<i></i>"; document.body.appendChild(bar);
-    const e={m,mixer,A,bones,eyes,eyeM,mats:[...mats.keys()],bar,x,z,hx:x,hz:z,y:H(x,z),yaw:0,hp:10,max:10,state:"idle",t:0,cool:1,flash:0,hitDone:false,dead:0,cur:null,w:{}};
+    const e={m,mixer,A,bones,eyes,eyeM,mats:[...mats.keys()],bar,x,z,hx:x,hz:z,y:H(x,z),yaw:0,hp:opt.boss?44:10,max:opt.boss?44:10,boss:!!opt.boss,sc:opt.boss?1.6:1,name:opt.name||"",slamCool:3,combo:0,roared:false,seen:false,state:"idle",t:0,cool:1,flash:0,hitDone:false,dead:0,cur:null,w:{}};
     SHD.list.push(e); shPlay(e,"m_breath"); }); }
 function shPlay(e,n,from=0,speed=1){ if(!e.A[n]) return; const a=e.A[n]; a.reset(); a.time=from; a.timeScale=speed; a.play(); e.cur=n; }
 function shSpawn(){ SHD.spawned=true; const p0={x:0,z:46}; const found=[];
   for(let r=24;r<40&&found.length<2;r+=2) for(let k=0;k<24&&found.length<2;k++){ const a=k/24*TAU, x=p0.x+Math.sin(a)*r, z=p0.z+Math.cos(a)*r;
     if(inBox(x,z,1.5)||lakeE(x,z)<1.5||onStairs(x,z)||streamDist(x,z)<2.5) continue; if(circles.some(c=>Math.hypot(c.x-x,c.z-z)<c.r+2)) continue;
     let flat=true; for(const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]) if(Math.abs(H(x+dx,z+dz)-H(x,z))>.7) flat=false; if(!flat) continue; if(found.some(f=>Math.hypot(f[0]-x,f[1]-z)<5)) continue; found.push([x,z]); }
-  for(const [x,z] of found) shMake(x,z); }
+  for(const [x,z] of found) shMake(x,z);
+  const spot=(r0,r1,avoid,c0=p0)=>{ for(let r=r0;r<r1;r+=2) for(let k=0;k<28;k++){ const a=k/28*TAU+r*.3, x=c0.x+Math.sin(a)*r, z=c0.z+Math.cos(a)*r;
+      if(inBox(x,z,3)||lakeE(x,z)<1.6||onStairs(x,z)||streamDist(x,z)<4) continue; if(circles.some(c=>Math.hypot(c.x-x,c.z-z)<c.r+3.5)) continue; if(avoid.some(f=>Math.hypot(f[0]-x,f[1]-z)<14)) continue;
+      let flat=true; for(const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4]]) if(Math.abs(H(x+dx,z+dz)-H(x,z))>1.1) flat=false; if(flat) return [x,z]; } return null; };
+  const bs=spot(8,40,found,{x:154,z:22})||spot(48,80,found);   /* the Hollow Ronin waits out past the camp, beyond the gates */ if(bs){ shMake(bs[0],bs[1],{boss:true,name:"Kurokage, the Hollow Ronin"}); SHD.bossAt=bs; }
+  for(const f of found) wispMake(f[0]+3,f[1]-3); }
 function shHurtPlayer(e,dmg){ if(PHP.inv>0||ROLL.t>=0||PHP.hp<=0) return "miss"; const now=performance.now()/1000;
   const dx=e.x-player.position.x, dz=e.z-player.position.z, d=Math.hypot(dx,dz)||1;
   if(PHP.block){ const facing=(Math.sin(player.rotation.y)*dx+Math.cos(player.rotation.y)*dz)/d>.2; if(facing){
@@ -4538,40 +4593,54 @@ function shHurtPlayer(e,dmg){ if(PHP.inv>0||ROLL.t>=0||PHP.hp<=0) return "miss";
   if(TSAM&&TSAM.A&&TSAM.A.hit_chest){ PHP.stag=.4; tsamPlay("hit_chest",0,1); } thwack(false); hurtFlash();
   if(PHP.hp<=0) phDown(); return "hit"; }
 function hurtFlash(){ let v=document.getElementById("hurtV"); if(!v){ v=document.createElement("div"); v.id="hurtV"; v.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 160px 40px rgba(150,10,20,.7);opacity:0;transition:opacity .5s"; document.body.appendChild(v); } v.style.transition="none"; v.style.opacity=1; requestAnimationFrame(()=>{ v.style.transition="opacity .6s"; v.style.opacity=0; }); }
-function phDown(){ toast("The shade drives you back. Breathe, and try again."); PHP.hp=PHP.max; PHP.inv=2; const p=player.position; p.set(0,0,46); p.y=groundY(p.x,p.z); for(const e of SHD.list){ if(e.state!=="dead"){ e.state="return"; e.hp=e.max; } } }
+function phDown(){ for(const w of WSP.list) if(w.summoned) w.dead=999;  toast("The shade drives you back. Breathe, and try again."); PHP.hp=PHP.max; PHP.inv=2; const p=player.position; p.set(0,0,46); p.y=groundY(p.x,p.z); for(const e of SHD.list){ if(e.state!=="dead"){ e.state="return"; e.hp=e.max; } } }
 function shHitBy(M){ const p=player.position, fx=Math.sin(player.rotation.y), fz=Math.cos(player.rotation.y); let any=false; const big=M[7]==="finisher";
   for(const e of SHD.list){ if(e.state==="dead") continue; const dx=e.x-p.x, dz=e.z-p.z, dist=Math.hypot(dx,dz); if(dist>2.7||(dx*fx+dz*fz)/Math.max(dist,.01)<.3) continue;
     any=true; const dmg=M[6]*(e.state==="stagger"?2:1); e.hp-=dmg; e.flash=.12; const k=big?1.6:.6; const np={x:e.x+dx/Math.max(dist,.01)*k,z:e.z+dz/Math.max(dist,.01)*k}; collide(np); e.x=np.x; e.z=np.z;
     for(let i=0;i<(big?14:6);i++) addInkPuff(e.x,e.y+1.2,e.z,"#2a1838");
-    if(e.hp<=0){ e.state="dead"; e.t=0; e.dead=25; shPlay(e,"m_die",.2,1.2); toast("The shade's spirit is freed."); }
+    if(e.hp<=0){ e.state="dead"; e.t=0; e.dead=e.boss?150:25; shPlay(e,"m_die",.2,1.2); if(e.boss) bossDown(e); else toast("The shade's spirit is freed."); }
+    else if(e.boss){ if(big&&e.state!=="slam"&&e.state!=="roar"){ e.state="hurt"; e.t=0; shPlay(e,"hit_chest",0,.8); } }
     else if(e.state!=="stagger"||big){ e.state="hurt"; e.t=0; shPlay(e,"hit_chest",0,1); } }
+  for(const w of WSP.list){ if(w.dead>0) continue; const dx=w.x-p.x, dz=w.z-p.z, dist=Math.hypot(dx,dz); if(dist>2.6||(dx*fx+dz*fz)/Math.max(dist,.01)<.3||w.y-player.position.y>2.6) continue;
+    any=true; w.hp-=M[6]; w.flash=.15; w.vx+=dx/Math.max(dist,.01)*6; w.vz+=dz/Math.max(dist,.01)*6; if(w.hp<=0) wispDie(w); }
   return any; }
 function shadeFrame(dt){ if(!SHD.spawned&&typeof natReady!=="undefined"&&natReady&&zone==="world"&&TSAM.ready){ if(!SHD.clips){ shLoad(); return; } SHD.spawned=true; import("three/addons/loaders/GLTFLoader.js").then(mod=>{ SHD.GL=mod; shSpawn(); }); return; }
   PHP.inv=Math.max(0,PHP.inv-dt); PHP.stag=Math.max(0,PHP.stag-dt);
   // block: hold C (not while hanging) or LT
   const want=!!((keys.KeyC&&!PK.mode)||PADS.lb)&&cbIn()&&!CB.atk; if(want&&!PHP.block) PHP.blockAt=performance.now()/1000; PHP.block=want; if(want){ CB.drawn=true; CB.idleT=0; speedNow=Math.min(speedNow,2); }
   if(PHP.hp<PHP.max&&PHP.inv<=0) PHP.hp=Math.min(PHP.max,PHP.hp+dt*(PHP.show>0?1:6));
-  phBar(dt);
+  phBar(dt); wispFrame(dt); fxFrame(dt);
   const p=player.position, cam=camera;
-  for(const e of SHD.list){ const A=e.A; e.t+=dt; e.cool=Math.max(0,e.cool-dt); const dx=p.x-e.x, dz=p.z-e.z, dist=Math.hypot(dx,dz), home=Math.hypot(e.x-e.hx,e.z-e.hz);
+  for(const e of SHD.list){ const A=e.A; e.t+=dt; e.cool=Math.max(0,e.cool-dt); e.slamCool=Math.max(0,(e.slamCool||0)-dt); const dx=p.x-e.x, dz=p.z-e.z, dist=Math.hypot(dx,dz), home=Math.hypot(e.x-e.hx,e.z-e.hz);
     let mv=0;
-    if(e.state==="dead"){ e.dead-=dt; if(e.dead<22){ e.m.position.y-=dt*.25; } if(e.dead<=0){ e.state="idle"; e.hp=e.max; e.x=e.hx; e.z=e.hz; shPlay(e,"m_roar",0,1); } }
+    if(e.state==="dead"){ e.dead-=dt; if(e.boss&&e.dead<=0){ e.roared=false; e.seen=false; } if(e.dead<(e.boss?147:22)){ e.m.position.y-=dt*.25; } if(e.dead<=0){ e.state="idle"; e.hp=e.max; e.x=e.hx; e.z=e.hz; shPlay(e,"m_roar",0,1); } }
     else if(e.state==="hurt"){ if(e.t>.45){ e.state="chase"; } }
     else if(e.state==="stagger"){ if(e.t>1.4){ e.state="chase"; e.cool=.6; } }
     else if(e.state==="return"){ mv=3.5; e.yaw=Math.atan2(e.hx-e.x,e.hz-e.z); if(home<1){ e.state="idle"; } }
     else if(e.state==="attack"){ const a=A.m_swipe, ct=a.time; if(ct<1.2) e.yaw=angLerp(e.yaw,Math.atan2(dx,dz),Math.min(1,dt*6));
       e.eyeM.color.setRGB(1,ct>.55&&ct<1.25?.9:.16,ct>.55&&ct<1.25?.7:.16);   // eyes flash white-hot just before the swipe: that's your cue to parry or dodge
-      if(!e.hitDone&&ct>=1.25){ e.hitDone=true; if(dist<2.3&&(Math.sin(e.yaw)*dx+Math.cos(e.yaw)*dz)/Math.max(dist,.01)>.3) shHurtPlayer(e,14); }
-      if(ct>=1.95||!a.isRunning()){ e.state="chase"; e.cool=1.3+Math.random()*.8; } }
+      if(!e.hitDone&&ct>=1.25){ e.hitDone=true; if(dist<(e.boss?3.4:2.3)&&(Math.sin(e.yaw)*dx+Math.cos(e.yaw)*dz)/Math.max(dist,.01)>.3) shHurtPlayer(e,e.boss?22:14);
+        if(e.boss&&e.combo<1){ e.combo++; shPlay(e,"m_swipe",.55,1.25); e.hitDone=false; } }
+      if(ct>=1.95||!a.isRunning()){ e.state="chase"; e.combo=0; e.cool=(e.boss?1.0:1.3)+Math.random()*.8; } }
+    else if(e.state==="slam"){ const a=A.m_jump, ct=a.time; const u=Math.min(1,Math.max(0,(ct-.65)/(1.55-.65)));
+      if(ct<1.55){ e.x=lerp(e.sx,e.tx,u); e.z=lerp(e.sz,e.tz,u); } if(SHD.mark){ SHD.mark.visible=ct<1.55; SHD.mark.position.set(e.tx,H(e.tx,e.tz)+.06,e.tz); SHD.mark.material.opacity=.25+.5*u; }
+      if(!e.hitDone&&ct>=1.55){ e.hitDone=true; shockwave(e.tx,e.tz); const pd=Math.hypot(p.x-e.tx,p.z-e.tz); if(pd<4.4&&!PK.air) shHurtPlayer(e,18); CB.lines=.18; const sp=_tv.set(e.tx,H(e.tx,e.tz)+.5,e.tz).project(cam); CB.lx=(sp.x+1)/2; CB.ly=(1-sp.y)/2; }
+      if(ct>=2.5||!a.isRunning()){ e.state="chase"; e.cool=.8; e.slamCool=6+Math.random()*3; } }
+    else if(e.state==="roar"){ if(e.t>.9&&!e.summoned){ e.summoned=true; for(let i=0;i<2;i++){ const a=e.yaw+(i?1.6:-1.6); wispMake(e.x+Math.sin(a)*4,e.z+Math.cos(a)*4,true); } CB.lines=.3; const sp=_tv.set(e.x,e.y+2.5,e.z).project(cam); CB.lx=(sp.x+1)/2; CB.ly=(1-sp.y)/2; }
+      if(e.t>2.4){ e.state="chase"; e.cool=.5; } }
     else { // idle / chase
-      const aggro=dist<14&&PHP.hp>0&&home<26&&zone==="world";
+      const aggro=dist<(e.boss?18:14)&&PHP.hp>0&&home<(e.boss?30:26)&&zone==="world";
+      if(aggro&&e.boss&&!e.seen){ e.seen=true; bossTitle(e.name); }
+      if(aggro&&e.boss&&!e.roared&&e.hp<=e.max/2){ e.roared=true; e.state="roar"; e.t=0; e.summoned=false; shPlay(e,"m_roar",.2,1.1); }
+      else if(aggro&&e.boss&&e.slamCool<=0&&dist>4.5&&dist<12){ e.state="slam"; e.t=0; e.hitDone=false; e.sx=e.x; e.sz=e.z; const k=Math.max(0,dist-1.2)/dist; e.tx=e.x+dx*k; e.tz=e.z+dz*k; e.yaw=Math.atan2(dx,dz); shPlay(e,"m_jump",.4,1.05); if(!SHD.mark) slamMark(); }
+      else
       if(!aggro){ if(home>2){ e.state="return"; } else { e.state="idle"; if(e.cur!=="m_breath") shPlay(e,"m_breath"); } }
       else { e.state="chase"; e.yaw=angLerp(e.yaw,Math.atan2(dx,dz),Math.min(1,dt*7));
-        if(dist>1.75){ mv=dist>5?4.6:2.2; } else if(e.cool<=0){ e.state="attack"; e.t=0; e.hitDone=false; shPlay(e,"m_swipe",.3,1.05); } } }
+        if(dist>(e.boss?2.7:1.75)){ mv=(dist>5?4.6:2.2)*(e.boss?.85:1); } else if(e.cool<=0){ e.state="attack"; e.t=0; e.combo=0; e.hitDone=false; shPlay(e,"m_swipe",.3,e.boss?.95:1.05); } } }
     if(mv>0){ const np={x:e.x+Math.sin(e.yaw)*mv*dt,z:e.z+Math.cos(e.yaw)*mv*dt}; collide(np); e.x=np.x; e.z=np.z; const want=mv>3?"m_run":"m_walk"; if(e.cur!==want) shPlay(e,want); e.A[want].timeScale=mv>3?1.1:1; }
     else if(e.state==="chase"&&e.cur!=="m_breath"&&e.cur!=="m_swipe") shPlay(e,"m_breath");
     // keep shades and player apart
-    if(dist<.95&&e.state!=="dead"){ const k=(.95-dist)/2; e.x-=dx/Math.max(dist,.01)*k; e.z-=dz/Math.max(dist,.01)*k; }
+    const rr=e.boss?1.6:.95; if(dist<rr&&e.state!=="dead"){ const k=(rr-dist)/2; e.x-=dx/Math.max(dist,.01)*k; e.z-=dz/Math.max(dist,.01)*k; }
     for(const o of SHD.list){ if(o===e) continue; const ox=e.x-o.x, oz=e.z-o.z, od=Math.hypot(ox,oz); if(od<1.1&&od>.01){ e.x+=ox/od*(1.1-od)*.5; e.z+=oz/od*(1.1-od)*.5; } }
     if(e.state!=="dead") e.y=H(e.x,e.z);
     // animation weights: whichever is current, quick crossfade
@@ -4580,9 +4649,9 @@ function shadeFrame(dt){ if(!SHD.spawned&&typeof natReady!=="undefined"&&natRead
     e.m.position.set(e.x,e.state==="dead"?e.m.position.y:e.y,e.z); e.m.rotation.y=e.yaw; e.m.updateMatrixWorld(true);
     e.flash=Math.max(0,e.flash-dt); for(const mt of e.mats) mt.emissive.setScalar(e.flash>0?.9:0);
     if(e.state!=="attack") e.eyeM.color.setRGB(1,.16,.16);
-    const hb=e.bones.Head; if(hb){ const hp=hb.getWorldPosition(_tv); const fw=_tv2.set(Math.sin(e.yaw),0,Math.cos(e.yaw)); e.eyes.forEach((ey,i)=>{ ey.position.copy(hp).addScaledVector(fw,.16); ey.position.y+=.06; ey.position.x+=Math.cos(e.yaw)*(i?.06:-.06); ey.position.z-=Math.sin(e.yaw)*(i?.06:-.06); ey.visible=e.state!=="dead"||e.dead>23; }); }
+    const hb=e.bones.Head; if(hb){ const hp=hb.getWorldPosition(_tv); const fw=_tv2.set(Math.sin(e.yaw),0,Math.cos(e.yaw)); e.eyes.forEach((ey,i)=>{ ey.position.copy(hp).addScaledVector(fw,.16*e.sc); ey.position.y+=.06*e.sc; ey.position.x+=Math.cos(e.yaw)*(i?.06:-.06)*e.sc; ey.position.z-=Math.sin(e.yaw)*(i?.06:-.06)*e.sc; ey.visible=e.state!=="dead"||e.dead>23; }); }
     // health bar over its head
-    const show=e.state!=="dead"&&e.hp<e.max&&dist<25; e.bar.style.display=show?"block":"none";
+    const show=!e.boss&&e.state!=="dead"&&e.hp<e.max&&dist<25; e.bar.style.display=show?"block":"none"; if(e.boss) bossBar(e,dist);
     if(show){ const sp=_tv.set(e.x,e.y+2.55,e.z).project(cam); e.bar.style.left=((sp.x+1)/2*innerWidth-30)+"px"; e.bar.style.top=((1-sp.y)/2*innerHeight)+"px"; e.bar.firstChild.style.width=(e.hp/e.max*100)+"%"; } } }
 function phBar(dt){ if(!PHP.bar){ const s=document.createElement("style"); s.textContent=".shBar{position:fixed;width:60px;height:6px;background:rgba(20,14,26,.55);border:1px solid #15111a;border-radius:3px;pointer-events:none;z-index:4;display:none}.shBar i{display:block;height:100%;background:#9a2a3a;border-radius:2px}#phBar{position:fixed;left:18px;bottom:64px;width:180px;height:10px;background:rgba(239,230,208,.85);border:2px solid #1b1522;border-radius:6px;pointer-events:none;z-index:4;transition:opacity .4s}#phBar i{display:block;height:100%;background:#b3303f;border-radius:4px}"; document.head.appendChild(s);
     PHP.bar=document.createElement("div"); PHP.bar.id="phBar"; PHP.bar.innerHTML="<i></i>"; document.body.appendChild(PHP.bar); }
